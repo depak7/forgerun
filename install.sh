@@ -18,12 +18,14 @@
 #   OPENROUTER_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY  pi / Prime Agent providers
 #   GEMINI_API_KEY, XAI_API_KEY, PRIME_API_KEY             Prime Agent also
 #   FORGERUN_SERVICE=yes|no           run it in the background, now and at boot (default yes)
+#   FORGERUN_KEEP_AWAKE=yes|no        on a laptop: keep running with the lid closed (default no)
 #   FORGERUN_SANDBOX=gvisor           on Linux without KVM: gVisor sandboxes (installs Docker + gVisor)
 #   FORGERUN_DIR (~/forgerun), FORGERUN_REPO, FORGERUN_BRANCH (main)
 #   FORGERUN_DOCTOR_FLAGS             extra flags for forgerun doctor, e.g. -quick
 #   FORGERUN_UNINSTALL=1                remove forgerun from this machine
 #   FORGERUN_DELETE_SETTINGS=yes|no     uninstall: delete ~/.forgerun-worker.env (default no)
 #   FORGERUN_DELETE_DIR=yes|no          uninstall: delete FORGERUN_DIR (default no)
+#   FORGERUN_RESTORE_SLEEP=yes|no       uninstall on a Mac: turn sleep back on (default yes)
 # shellcheck disable=SC2034,SC2154 # variables set and read through eval in ask()
 set -eu
 
@@ -31,6 +33,7 @@ REPO=${FORGERUN_REPO:-https://github.com/depak7/forgerun.git}
 BRANCH=${FORGERUN_BRANCH:-main}
 DIR=${FORGERUN_DIR:-$HOME/forgerun}
 WORKER_ENV=$HOME/.forgerun-worker.env
+LID_CONF=/etc/systemd/logind.conf.d/forgerun-lid.conf
 LOCAL=$HOME/.local
 
 say() { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
@@ -306,6 +309,9 @@ questions() {
 		FORGERUN_SANDBOX=gvisor
 	fi
 	yes_no FORGERUN_SERVICE "Run it in the background, now and at every boot?" yes
+	if [ "$FORGERUN_SERVICE" = yes ] && laptop && ! awake_set; then
+		yes_no FORGERUN_KEEP_AWAKE "This is a laptop: keep forgerun running with the lid closed (needs sudo)?" no
+	fi
 	say "thanks: the rest runs by itself"
 }
 
@@ -467,8 +473,84 @@ EOF
 	say "running in the background (systemd: $name)"
 	note "logs:    journalctl --user -u $name -f"
 	note "stop:    systemctl --user stop $name"
-	if [ -d /proc/acpi/button/lid ] || ls /sys/class/power_supply/BAT* >/dev/null 2>&1; then
-		note "on a laptop, keep it from suspending: set HandleLidSwitch=ignore in /etc/systemd/logind.conf"
+}
+
+# laptop reports whether this machine has a lid or a battery.
+laptop() {
+	if [ "$GOOS" = darwin ]; then
+		pmset -g batt 2>/dev/null | grep -q InternalBattery
+	else
+		[ -d /proc/acpi/button/lid ] || ls /sys/class/power_supply/BAT* >/dev/null 2>&1
+	fi
+}
+
+# awake_set reports whether closing the lid already leaves this machine awake.
+awake_set() {
+	if [ "$GOOS" = darwin ]; then
+		pmset -g 2>/dev/null | grep -Eq 'SleepDisabled[[:space:]]+1'
+	else
+		[ -f "$LID_CONF" ]
+	fi
+}
+
+# keep_awake stops a laptop sleeping when its lid closes, so forgerun keeps
+# running (a sleeping machine runs nothing). On Linux it's a logind drop-in;
+# on a Mac, pmset disablesleep, which stops all sleep, not only the lid's.
+keep_awake() {
+	laptop || return 0
+	if awake_set; then
+		note "the lid closing leaves this machine awake, so forgerun keeps running"
+		return
+	fi
+	if [ "${FORGERUN_KEEP_AWAKE:-no}" != yes ]; then
+		note "on a laptop it stops while the lid is closed. To keep it running: run this installer again with FORGERUN_KEEP_AWAKE=yes"
+		return
+	fi
+	if [ "$(id -u)" != 0 ] && [ -z "$SUDO" ]; then
+		warn "keeping the laptop awake with the lid closed needs sudo, and there's none here"
+		return
+	fi
+	if [ "$GOOS" = darwin ]; then
+		$SUDO pmset -a disablesleep 1 || { warn "couldn't turn sleep off (sudo pmset -a disablesleep 1)"; return; }
+		say "this Mac no longer sleeps, lid closed or not (undo: sudo pmset -a disablesleep 0)"
+		return
+	fi
+	$SUDO mkdir -p "$(dirname "$LID_CONF")"
+	$SUDO tee "$LID_CONF" >/dev/null <<EOF || { warn "couldn't write $LID_CONF"; return; }
+# Written by the forgerun installer: closing the lid leaves the machine on,
+# so forgerun keeps running. Delete this file to undo.
+[Login]
+HandleLidSwitch=ignore
+HandleLidSwitchExternalPower=ignore
+EOF
+	# Reload, never restart: restarting logind can end the desktop session.
+	if $SUDO systemctl reload systemd-logind 2>/dev/null; then
+		say "closing the lid now leaves this machine on (undo: sudo rm $LID_CONF)"
+	else
+		say "closing the lid will leave this machine on after a reboot (undo: sudo rm $LID_CONF)"
+	fi
+}
+
+# lid_restore undoes keep_awake, for uninstall.
+lid_restore() {
+	awake_set || return 0
+	if [ "$GOOS" = darwin ]; then
+		# pmset has no owner: ask, since someone else may have turned sleep off.
+		yes_no FORGERUN_RESTORE_SLEEP "Sleep is turned off on this Mac (the installer does this to keep forgerun running). Turn it back on?" yes
+		if [ "$FORGERUN_RESTORE_SLEEP" != yes ]; then
+			note "sleep stays off (undo: sudo pmset -a disablesleep 0)"
+		elif $SUDO pmset -a disablesleep 0; then
+			say "sleep is back on"
+		else
+			warn "couldn't turn sleep back on: sudo pmset -a disablesleep 0"
+		fi
+		return
+	fi
+	if $SUDO rm -f "$LID_CONF"; then
+		$SUDO systemctl reload systemd-logind 2>/dev/null || true
+		say "closing the lid suspends this machine again (deleted $LID_CONF)"
+	else
+		warn "couldn't delete $LID_CONF: sudo rm $LID_CONF"
 	fi
 }
 
@@ -536,6 +618,7 @@ uninstall() {
 		die "a forgerun service may still be running, so no data was deleted. Stop it (see the warnings above), then run this again"
 	fi
 	[ "$found" = yes ] || note "no background service found (nothing to stop)"
+	lid_restore
 
 	# The worker's settings live outside DIR; serve's .env is inside it, so it
 	# goes with DIR's question below rather than asking twice.
@@ -616,6 +699,7 @@ main() {
 	check
 	if [ "$FORGERUN_SERVICE" = yes ]; then
 		service
+		keep_awake
 	else
 		say "to start it: set -a && . $ENV_FILE && set +a && $DIR/forgerun $ROLE"
 	fi
