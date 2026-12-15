@@ -51,8 +51,7 @@ docker compose logs -f forgerun           # "forgerun orchestrator serving"
 
 Open `http://<the server's IP>:8080` and sign in with `FORGERUN_USERNAME` and
 `FORGERUN_PASSWORD`. Settings shows "No worker is connected" until step 2. As on one
-machine, that's plain HTTP; for HTTPS, put a tunnel or proxy in front, and set
-`FORGERUN_PUBLIC_URL` to its address.
+machine, that's plain HTTP; for HTTPS, put a tunnel or proxy in front.
 
 ### 2. A worker on your Mac or a Linux machine
 
@@ -118,9 +117,9 @@ thread sticks to the worker holding its VM.
   it, so the wait applies to everyone, you included: use a long random password.
 - **Tools.** For `forgerun mcp` and scripts, make a personal token in Settings and pass it
   as `FORGERUN_TOKEN`. Revoke one there and it stops working at once.
-- **Fewer addresses.** `FORGERUN_ALLOW_FROM` (IPs or ranges, comma-separated) refuses
-  every other address before sign-in. Behind a tunnel or proxy, Forgerun sees the proxy's
-  local connection; with Tailscale Serve, control access through your tailnet instead.
+- **Remote access.** For private workstation access, use Tailscale Serve and manage device
+  membership through your tailnet. For public network access, use HTTPS and the required
+  Forgerun sign-in with a strong password.
 - **What a VM can reach.** Agents run arbitrary code inside their microVM, with network
   access. They never see API keys or GitHub tokens: agent keys are swapped in by a proxy,
   and private repos are fetched on the worker's host and copied in.
@@ -158,7 +157,6 @@ with a managed Postgres from the same platform or elsewhere. Build from the repo
 | Variable | |
 |---|---|
 | `FORGERUN_DATABASE_URL` (or `DATABASE_URL`) | the Postgres URL, e.g. `…?sslmode=require`. With a connection pooler in front, use its direct (non-pooled) address. |
-| `FORGERUN_PUBLIC_URL` | the app's `https://…` address |
 | `FORGERUN_WORKER_TOKEN` | `openssl rand -hex 32` |
 | `GITHUB_TOKEN`, `FORGERUN_USERNAME`, `FORGERUN_PASSWORD` | as in step 1 |
 | `PORT` | usually set by the platform; forgerun listens on `0.0.0.0:$PORT` (8080 if unset) |

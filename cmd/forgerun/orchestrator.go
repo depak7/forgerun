@@ -7,8 +7,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/netip"
-	"os"
 	"time"
 
 	"github.com/depak7/forgerun/internal/api"
@@ -23,7 +21,6 @@ type orchestratorConfig struct {
 	workerToken string
 	publisher   *publish.Publisher
 	prTokens    forge.TokenSource
-	allow       []netip.Prefix // addresses that may connect; empty = any
 }
 
 // orchestrate serves the API and web UI with no workers of its own: turns
@@ -36,7 +33,7 @@ func orchestrate(ctx context.Context, stop context.CancelFunc, ln net.Listener, 
 	ac := cfg.api
 	ac.Pool, ac.Sessions, ac.Workers = rs, rs, rs
 	srv := &http.Server{
-		Handler:           routes(cfg.allow, os.Getenv("FORGERUN_PUBLIC_URL"), os.Getenv("FORGERUN_ANALYTICS_WEBSITE_ID"), rs, api.LogRequests(log, api.New(ac))),
+		Handler:           routes(rs, api.LogRequests(log, api.New(ac))),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go rs.Reap(ctx) // fails turns whose worker went away

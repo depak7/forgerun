@@ -3,22 +3,21 @@
 [![License: Apache-2.0](https://img.shields.io/github/license/depak7/forgerun)](LICENSE)
 [![Go version](https://img.shields.io/github/go-mod/go-version/depak7/forgerun)](go.mod)
 [![GitHub stars](https://img.shields.io/github/stars/depak7/forgerun?style=flat)](https://github.com/depak7/forgerun/stargazers)
-[![Website](https://img.shields.io/badge/website-forgerun.depak.dev-4ADE9B)](https://forgerun.depak.dev)
+[![Website](https://img.shields.io/badge/website-dsevenlabs.com%2Fforgerun-4ADE9B)](https://dsevenlabs.com/forgerun/)
 
-**Turn machines you already own into managed sandboxes for coding agents.**
-Start threads on Claude Code, OpenAI Codex, Cursor CLI, OpenCode, pi or Prime Agent from the web UI, or from another agent over MCP (`forgerun mcp`).
-Each thread runs end to end in its own isolated microVM ([microsandbox](https://github.com/superradcompany/microsandbox)) or [gVisor](https://gvisor.dev) sandbox on your Mac or Linux box; you review the diff and push a branch or PR as you, only if you want it.
+**Run coding agents on your own workstation, and reach Forgerun privately from anywhere.**
+Install Forgerun on an Apple Silicon Mac or Linux machine, then queue Claude Code, OpenAI Codex, Cursor CLI, OpenCode, pi or Prime Agent tasks from its web UI or another agent over MCP (`forgerun mcp`).
+Each task runs in its own isolated microVM ([microsandbox](https://github.com/superradcompany/microsandbox)) or [gVisor](https://gvisor.dev) sandbox. Use Tailscale for private remote access; review each diff before publishing a branch or pull request.
 
 <p align="center">
   <a href="#quick-start">Quick Start</a> ·
-  <a href="https://forgerun.depak.dev">Website</a> ·
+  <a href="https://dsevenlabs.com/forgerun/">Website</a> ·
   <a href="#how-it-works">How It Works</a> ·
   <a href="#how-it-compares">Comparison</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="docs/deploying.md">Deploying</a> ·
   <a href="docs/experiments.md">Benchmarks</a> ·
   <a href="#faq">FAQ</a> ·
-  <a href="llms.txt">llms.txt</a>
 </p>
 
 ![forgerun: pick a repo, a branch and an agent; approve its plan; the agent builds and tests in its own sandbox; review the diff before anything is pushed](docs/demo.gif)
@@ -240,10 +239,6 @@ start without it.
 | Variable | What for |
 |---|---|
 | `FORGERUN_USERNAME`, `FORGERUN_PASSWORD` | your sign-in (the password: at least 12 characters). A browser login lasts 30 days; after 5 failed sign-ins an address waits 15 minutes |
-| `FORGERUN_ALLOW_FROM` | only these addresses may connect, e.g. `127.0.0.1,192.168.1.0/24`. Unset: any, behind sign-in |
-| `FORGERUN_PUBLIC_URL` | where browsers reach forgerun, e.g. `https://forgerun.example.com` |
-| `FORGERUN_LANDING_ONLY` | `true` serves only the public landing page: no API, no sign-in, no database needed |
-| `FORGERUN_ANALYTICS_WEBSITE_ID` | a website ID for the analytics script at `cloud.umami.is`: the pages load it. Unset (the default), they load no analytics |
 
 ### Useful `serve` flags
 
@@ -463,7 +458,7 @@ curl -fsSL https://raw.githubusercontent.com/depak7/forgerun/main/install.sh | s
 <summary><b>How do I run Claude Code (--dangerously-skip-permissions) or Cursor CLI safely in a microVM?</b></summary>
 <br />
 
-Use forgerun: each conversation thread gets its own [microsandbox](https://github.com/superradcompany/microsandbox) microVM (or a gVisor sandbox on VMs without KVM). Claude Code runs with `IS_SANDBOX=1`, `--permission-mode bypassPermissions` (or `plan` for read-only plans), and `ENABLE_CLAUDEAI_MCP_SERVERS=false` so personal claude.ai connectors stay off. The agent installs, builds, and tests inside that sandbox; keys never enter it; nothing reaches GitHub until you review the unified diff and press push. Website: [forgerun.depak.dev](https://forgerun.depak.dev).
+Use forgerun: each conversation thread gets its own [microsandbox](https://github.com/superradcompany/microsandbox) microVM (or a gVisor sandbox on Linux without KVM). Claude Code runs with `IS_SANDBOX=1`, `--permission-mode bypassPermissions` (or `plan` for read-only plans), and `ENABLE_CLAUDEAI_MCP_SERVERS=false` so personal claude.ai connectors stay off. The agent installs, builds, and tests inside that sandbox; keys never enter it; nothing reaches GitHub until you review the unified diff and choose to publish. Website: [dsevenlabs.com/forgerun](https://dsevenlabs.com/forgerun/).
 
 </details>
 

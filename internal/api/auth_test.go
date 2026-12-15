@@ -155,37 +155,3 @@ func TestRepoAccessRefusals(t *testing.T) {
 		})
 	}
 }
-
-func TestAllowFrom(t *testing.T) {
-	allow, err := ParseAllowFrom(" 127.0.0.1, 100.64.0.0/10,,::1")
-	if err != nil || len(allow) != 3 {
-		t.Fatalf("ParseAllowFrom = %v, %v", allow, err)
-	}
-	if _, err := ParseAllowFrom("tailnet"); err == nil {
-		t.Error("a name isn't an address")
-	}
-	h := AllowFrom(allow, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
-	for addr, want := range map[string]int{
-		"127.0.0.1:5000":   http.StatusOK,
-		"100.101.1.2:5000": http.StatusOK,
-		"[::1]:5000":       http.StatusOK,
-		"8.8.8.8:5000":     http.StatusForbidden,
-		"192.168.1.9:5000": http.StatusForbidden,
-	} {
-		req := httptest.NewRequest("GET", "/", nil)
-		req.RemoteAddr = addr
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, req)
-		if rec.Code != want {
-			t.Errorf("%s: %d, want %d", addr, rec.Code, want)
-		}
-	}
-	open := AllowFrom(nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
-	req := httptest.NewRequest("GET", "/", nil)
-	req.RemoteAddr = "8.8.8.8:5000"
-	rec := httptest.NewRecorder()
-	open.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Errorf("no ranges: %d, want everyone allowed", rec.Code)
-	}
-}

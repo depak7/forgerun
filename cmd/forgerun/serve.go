@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/netip"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -71,10 +70,6 @@ func serveCmd(args []string, orchestratorOnly bool) error {
 		<-ctx.Done()
 		stop()
 	}()
-	if os.Getenv("FORGERUN_LANDING_ONLY") == "true" {
-		return serveLanding(ctx, *addr, log)
-	}
-
 	// Every agent forgerun has an adapter for. Requests choose among them;
 	// credentials are read from the environment only when a task needs one.
 	agents := agent.NewSet(agent.EnvCredentials{}, agent.Builtin()...)
@@ -104,10 +99,6 @@ func serveCmd(args []string, orchestratorOnly bool) error {
 	auth, err := signIn(os.Getenv, *addr, log)
 	if err != nil {
 		return err
-	}
-	allow, err := api.ParseAllowFrom(os.Getenv("FORGERUN_ALLOW_FROM"))
-	if err != nil {
-		return fmt.Errorf("FORGERUN_ALLOW_FROM: %w", err)
 	}
 	var backend sandbox.Backend = sandbox.Microsandbox{}
 	if !orchestratorOnly { // the orchestrator alone runs no sandboxes
@@ -174,7 +165,7 @@ func serveCmd(args []string, orchestratorOnly bool) error {
 		return orchestrate(ctx, stop, ln, db, log, orchestratorConfig{
 			api: api.Config{Store: db, Agents: agents, Agent: *defaultAgent, DefaultModel: *defaultModel, RequireZDR: *requireZDR,
 				PRs: prs, OutDir: *out, GitHubUser: githubUser, SessionIdle: *sessionIdle, MaxSessions: *maxSessions, Auth: auth, MaxFolder: int64(maxFolder), Log: log},
-			workerToken: workerToken, publisher: publisher, prTokens: prTokens, allow: allow,
+			workerToken: workerToken, publisher: publisher, prTokens: prTokens,
 		})
 	}
 	sweepsDone := make(chan struct{})
@@ -201,7 +192,7 @@ func serveCmd(args []string, orchestratorOnly bool) error {
 	pool.Folders = db.FolderData
 	go sweepFolders(ctx, db, log)
 	srv := &http.Server{
-		Handler: routes(allow, os.Getenv("FORGERUN_PUBLIC_URL"), os.Getenv("FORGERUN_ANALYTICS_WEBSITE_ID"), nil, api.LogRequests(log, api.New(api.Config{Store: db, Pool: pool, Agents: agents, Agent: *defaultAgent,
+		Handler: routes(nil, api.LogRequests(log, api.New(api.Config{Store: db, Pool: pool, Agents: agents, Agent: *defaultAgent,
 			DefaultModel: *defaultModel, RequireZDR: *requireZDR, PRs: prs, Sessions: runner, Capacity: runner, OutDir: *out, GitHubUser: githubUser,
 			Snapshots: snapshotSettings, SessionIdle: *sessionIdle, MaxSessions: *maxSessions, Auth: auth, MaxFolder: int64(maxFolder), Log: log}))),
 		ReadHeaderTimeout: 10 * time.Second,
@@ -241,11 +232,8 @@ func serveCmd(args []string, orchestratorOnly bool) error {
 
 // routes sends /api/ and /healthz to the API, /api/worker/ to remote
 // workers' endpoints (if there are any), and everything else to the web
-// app (a placeholder page unless built with -tags webui), all only for
-// addresses in allow (every address if it's empty). site is the server's
-// public address for the app's link previews and sitemap; analytics is
-// the analytics script's website ID ("" for none).
-func routes(allow []netip.Prefix, site, analytics string, workers, apiHandler http.Handler) http.Handler {
+// app (a placeholder page unless built with -tags webui).
+func routes(workers, apiHandler http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	if workers != nil {
 		mux.Handle("/api/worker/", workers) // not request-logged: heartbeats every few seconds
@@ -253,30 +241,8 @@ func routes(allow []netip.Prefix, site, analytics string, workers, apiHandler ht
 	mux.Handle("/api/", apiHandler)
 	mux.Handle("/auth/", apiHandler)
 	mux.Handle("/healthz", apiHandler)
-	mux.Handle("/", webui.Handler(webui.Files(), site, analytics))
-	return api.AllowFrom(allow, mux)
-}
-
-// serveLanding serves only the public landing page (FORGERUN_LANDING_ONLY),
-// with its robots.txt, sitemap and llms.txt: no API, no sign-in, and no
-// database, GitHub token or sandboxes to set up.
-func serveLanding(ctx context.Context, addr string, log *slog.Logger) error {
-	srv := &http.Server{
-		Addr:              addr,
-		Handler:           webui.Landing(webui.Files(), os.Getenv("FORGERUN_PUBLIC_URL"), os.Getenv("FORGERUN_ANALYTICS_WEBSITE_ID")),
-		ReadHeaderTimeout: 10 * time.Second,
-	}
-	go func() {
-		<-ctx.Done()
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		srv.Shutdown(shutdownCtx)
-	}()
-	log.Info("forgerun serving the landing page only", "addr", addr)
-	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	return nil
+	mux.Handle("/", webui.Handler(webui.Files()))
+	return mux
 }
 
 // tokenWarnBefore is how soon before a GitHub token expires serve warns.

@@ -5,13 +5,10 @@
 package webui
 
 import (
-	"html"
 	"io/fs"
 	"net/http"
 	"path"
 	"strings"
-
-	"github.com/depak7/forgerun"
 )
 
 // Files returns the built app, or nil when this binary was built without it.
@@ -19,41 +16,16 @@ func Files() fs.FS { return files }
 
 // Handler serves the app in fsys at /. Known app routes (/threads/t-…,
 // /tasks/new, /settings) get index.html with 200 so a browser reload works;
-// unknown paths get a real 404 (not a soft 404) so crawlers and discovery
-// probes (/.well-known/*, etc.) see accurate HTTP statuses. A nil fsys
-// serves a page explaining how to build the UI.
-//
-// site is where this server is reached (FORGERUN_PUBLIC_URL, or ""). It goes
-// into index.html's link-preview, canonical and JSON-LD tags, robots.txt,
-// sitemap.xml and llms.txt, so search engines and link previews see this
-// server's own address.
-//
-// analytics is a website ID for the analytics script
-// (FORGERUN_ANALYTICS_WEBSITE_ID, or ""). With one, index.html loads the
-// script; without one the page has no script tag at all, so a self-hosted
-// server sends page views nowhere.
-func Handler(fsys fs.FS, site, analytics string) http.Handler {
-	return handler(fsys, site, analytics, false)
+// unknown paths get a real 404 (not a soft 404). A nil fsys serves a page
+// explaining how to build the UI.
+func Handler(fsys fs.FS) http.Handler {
+	return handler(fsys)
 }
 
-// Landing is Handler for a server that shows only the landing page
-// (FORGERUN_LANDING_ONLY): the page is marked so the app shows nothing
-// else, and its routes are all 404s.
-func Landing(fsys fs.FS, site, analytics string) http.Handler {
-	return handler(fsys, site, analytics, true)
-}
-
-func handler(fsys fs.FS, site, analytics string, landing bool) http.Handler {
+func handler(fsys fs.FS) http.Handler {
 	if fsys == nil {
 		return http.HandlerFunc(placeholder)
 	}
-	// Escaped once: it goes into HTML attributes and XML.
-	site = html.EscapeString(strings.TrimRight(site, "/"))
-	kind := "app"
-	if landing {
-		kind = "landing"
-	}
-	page := strings.NewReplacer("%SITE%", site, "%ANALYTICS%", analyticsTag(analytics), "%PAGE%", kind)
 	files := http.FileServerFS(fsys)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -63,21 +35,8 @@ func handler(fsys fs.FS, site, analytics string, landing bool) http.Handler {
 		setSecurityHeaders(w)
 		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 		switch name {
-		case "robots.txt":
-			robots(w, site)
-			return
-		case "sitemap.xml":
-			sitemap(w, r, site)
-			return
-		case "llms.txt":
-			llmsTxt(w, site, false)
-			return
-		case "llms-full.txt", "index.md":
-			w.Header().Set("Vary", "Accept")
-			llmsTxt(w, site, true)
-			return
 		case "index.html":
-			name = "" // the page, with the site filled in
+			name = "" // the app shell
 		}
 		if name != "" && exists(fsys, name) {
 			// Vite puts a content hash in asset names, so they never change.
@@ -89,33 +48,19 @@ func handler(fsys fs.FS, site, analytics string, landing bool) http.Handler {
 		}
 		// Missing static assets and unknown discovery paths must be real 404s,
 		// never a 200 HTML shell (which creates soft 404s and breaks ARD/Well-Known checks).
-		if strings.HasPrefix(name, "assets/") || (landing && name != "") || !isAppRoute(name) {
+		if strings.HasPrefix(name, "assets/") || !isAppRoute(name) {
 			w.Header().Set("Cache-Control", "no-cache")
 			w.Header().Set("X-Robots-Tag", "noindex")
-			serveIndex(w, fsys, page, http.StatusNotFound)
-			return
-		}
-		w.Header().Set("Vary", "Accept")
-		if name == "" && prefersMarkdown(r.Header.Get("Accept")) {
-			llmsTxt(w, site, true)
+			serveIndex(w, fsys, http.StatusNotFound)
 			return
 		}
 		w.Header().Set("Cache-Control", "no-cache") // always pick up a new build
-		serveIndex(w, fsys, page, http.StatusOK)
+		serveIndex(w, fsys, http.StatusOK)
 	})
 }
 
-// analyticsTag is the script tag that loads the analytics script for
-// website id, or "" without one.
-func analyticsTag(id string) string {
-	if id = strings.TrimSpace(id); id == "" {
-		return ""
-	}
-	return `<script defer src="https://cloud.umami.is/script.js" data-website-id="` + html.EscapeString(id) + `"></script>`
-}
-
-// serveIndex sends index.html with page's placeholders filled in.
-func serveIndex(w http.ResponseWriter, fsys fs.FS, page *strings.Replacer, status int) {
+// serveIndex sends the app shell.
+func serveIndex(w http.ResponseWriter, fsys fs.FS, status int) {
 	index, err := fs.ReadFile(fsys, "index.html")
 	if err != nil {
 		http.Error(w, "index.html is missing from the build", http.StatusInternalServerError)
@@ -123,7 +68,7 @@ func serveIndex(w http.ResponseWriter, fsys fs.FS, page *strings.Replacer, statu
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	_, _ = page.WriteString(w, string(index))
+	_, _ = w.Write(index)
 }
 
 // isAppRoute reports whether clean relative path name is a valid client-side
@@ -138,75 +83,11 @@ func isAppRoute(name string) bool {
 	return false
 }
 
-// prefersMarkdown reports whether an Accept header asks for text/markdown
-// and does not simultaneously prefer text/html (like a standard browser).
-func prefersMarkdown(accept string) bool {
-	a := strings.ToLower(accept)
-	return strings.Contains(a, "text/markdown") && !strings.Contains(a, "text/html")
-}
-
 func setSecurityHeaders(w http.ResponseWriter) {
 	h := w.Header()
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("X-Frame-Options", "SAMEORIGIN")
 	h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
-}
-
-// robots lets search and AI crawlers read the public landing page and llms.txt,
-// while disallowing the API and sign-in flow. Includes RFC 9309 named groups
-// and Content-Signal declarations.
-func robots(w http.ResponseWriter, site string) {
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	const signal = "Content-Signal: search=yes, ai-input=yes, ai-train=yes\n"
-	const rules = "Allow: /\nDisallow: /api/\nDisallow: /auth/\n"
-	var b strings.Builder
-	b.WriteString("User-agent: *\n" + signal + rules)
-	for _, agent := range []string{
-		"OAI-SearchBot",
-		"ChatGPT-User",
-		"GPTBot",
-		"Claude-SearchBot",
-		"Claude-User",
-		"ClaudeBot",
-		"PerplexityBot",
-		"Perplexity-User",
-		"Google-Extended",
-		"Applebot-Extended",
-	} {
-		b.WriteString("\nUser-agent: " + agent + "\n" + signal + rules)
-	}
-	if site != "" {
-		b.WriteString("\nSitemap: " + site + "/sitemap.xml\n")
-	}
-	_, _ = w.Write([]byte(b.String()))
-}
-
-// sitemap lists the public landing page. It has no lastmod: a date typed
-// in by hand goes stale, and the field is optional. It needs an absolute
-// address, so without a site there is none.
-func sitemap(w http.ResponseWriter, r *http.Request, site string) {
-	if site == "" {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
-	_, _ = w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>` + site + `/</loc></url></urlset>
-`))
-}
-
-// llmsTxt serves the repo's llms.txt (full: llms-full.txt), the summary of
-// forgerun for agents, with this server's address for the demo's.
-func llmsTxt(w http.ResponseWriter, site string, full bool) {
-	body := forgerun.LLMs
-	if full {
-		body = forgerun.LLMsFull
-	}
-	if site != "" {
-		body = strings.ReplaceAll(body, "https://forgerun.depak.dev", site)
-	}
-	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
-	_, _ = w.Write([]byte(body))
 }
 
 func exists(fsys fs.FS, name string) bool {
