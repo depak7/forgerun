@@ -82,7 +82,7 @@ func TestHealthyWorker(t *testing.T) {
 			t.Errorf("%s: %s %s", r.Name, r.Status, r.Detail)
 		}
 	}
-	want := "platform, virtualization, microsandbox runtime, microsandbox database, disk, memory, git and tar, image registry, orchestrator, agent keys, cold start"
+	want := "platform, virtualization, microsandbox runtime, microsandbox database, disk, memory, git and tar, image registry, orchestrator, agent credentials, cold start"
 	if got := names(rs); got != want {
 		t.Errorf("checks:\n got %s\nwant %s", got, want)
 	}
@@ -271,6 +271,16 @@ func TestKeys(t *testing.T) {
 	e.Getenv = func(string) string { return "" }
 	if r := keys(e); r.Status != Warn || !strings.Contains(r.Fix, "need no key") {
 		t.Errorf("none: %+v", r)
+	}
+}
+
+func TestCodexSignInFix(t *testing.T) {
+	e := healthy()
+	e.Agents = append(e.Agents, Agent{ID: "codex", Credential: "ChatGPT sign-in or CODEX_API_KEY"})
+	e.Getenv = func(string) string { return "" }
+	r := keys(e)
+	if r.Status != Warn || !strings.Contains(r.Fix, "forgerun codex login") {
+		t.Fatalf("missing Codex sign-in guidance: %+v", r)
 	}
 }
 

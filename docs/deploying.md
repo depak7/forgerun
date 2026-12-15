@@ -5,40 +5,25 @@ other machines.
 
 ## All on one machine
 
-`forgerun serve` runs the orchestrator and the VMs in one process. By default only that
-machine can open it (`http://localhost:8080`). To open it from other devices, set your
-sign-in in its `.env` and listen on every address:
+`forgerun serve` runs the orchestrator and the VMs in one process. By default it listens
+only on this machine (`http://localhost:8080`). For private access from your other devices,
+use Tailscale Serve; keep Forgerun on its default loopback address:
+
+Install and sign in to Tailscale on the laptop and each device that needs access. Run
+Doctor interactively and accept **Set up private Tailscale access**:
 
 ```sh
-FORGERUN_USERNAME=…
-FORGERUN_PASSWORD=…                         # at least 12 characters
+./forgerun doctor
 ```
 
-```sh
-./forgerun serve -addr 0.0.0.0:8080
-```
+Doctor connects the laptop to your tailnet if needed and configures Tailscale Serve to
+forward its private HTTPS address to `http://127.0.0.1:8080`. It prints the address when
+setup is complete. Open that address from another device signed in to the same tailnet.
+Tailscale Serve is private to your tailnet; this does not expose Forgerun to the public
+internet or open a router port. Tailscale may ask you to enable HTTPS for your tailnet.
 
-Then open `http://<the machine's IP>:8080`. That's plain HTTP: your password and login
-cookie cross the network unencrypted. For HTTPS, put a tunnel or proxy of your choice in
-front. For example, a Cloudflare tunnel gives an HTTPS address without opening ports
-(a **named** tunnel keeps its address; a quick tunnel's changes every run):
-
-```sh
-brew install cloudflared
-cloudflared tunnel login && cloudflared tunnel create forgerun
-cloudflared tunnel route dns forgerun forgerun.example.com
-cloudflared tunnel run --url http://localhost:8080 forgerun
-```
-
-A tunnel connects to forgerun on `127.0.0.1`, so with `serve` left on its default address
-forgerun can't tell it's reachable from the internet: set the sign-in yourself, with the
-address:
-
-```sh
-FORGERUN_USERNAME=…
-FORGERUN_PASSWORD=…                         # at least 12 characters
-FORGERUN_PUBLIC_URL=https://forgerun.example.com
-```
+Forgerun must be running for the address to respond. Doctor can also be run again later
+to show the address or finish setup. It leaves an existing Tailscale Serve route alone.
 
 ## The orchestrator on a server, workers elsewhere
 
@@ -99,12 +84,21 @@ FORGERUN_SERVER=http://<the server's IP>:8080   # or its https:// address
 FORGERUN_WORKER_TOKEN=…                     # the same value as on the server
 CURSOR_API_KEY=…
 CLAUDE_CODE_OAUTH_TOKEN=…                   # from: claude setup-token
+CODEX_API_KEY=…                             # optional alternative: Codex CLI API billing
 OPENCODE_API_KEY=…                          # optional: OpenCode's free models need none
 OPENROUTER_API_KEY=…                        # pi: one key per provider you'll use (or OPENAI_/ANTHROPIC_API_KEY)
 ENV
 chmod 600 ~/.forgerun-worker.env
 set -a && . ~/.forgerun-worker.env && set +a && caffeinate -i ./forgerun worker
 ```
+
+To use Codex with a ChatGPT subscription, run `forgerun codex login` on the
+worker once and complete device sign-in in your browser. Forgerun runs a
+pinned Codex CLI in a temporary Node sandbox; you do not install Codex on the
+worker host. Device
+sign-in must be enabled in your ChatGPT account or workspace settings. No auth
+path or token needs to be added to the env file. Use subscription auth only
+for repositories you trust.
 
 `caffeinate -i` keeps the Mac awake while the worker runs. The worker logs "connected to
 the orchestrator", and Settings lists it with the agents it has keys for. Ctrl-C stops it:
@@ -125,8 +119,8 @@ thread sticks to the worker holding its VM.
 - **Tools.** For `forgerun mcp` and scripts, make a personal token in Settings and pass it
   as `FORGERUN_TOKEN`. Revoke one there and it stops working at once.
 - **Fewer addresses.** `FORGERUN_ALLOW_FROM` (IPs or ranges, comma-separated) refuses
-  every other address before sign-in. It sees the address that connects to forgerun, so
-  behind a tunnel or proxy it sees only that: limit addresses there instead.
+  every other address before sign-in. Behind a tunnel or proxy, Forgerun sees the proxy's
+  local connection; with Tailscale Serve, control access through your tailnet instead.
 - **What a VM can reach.** Agents run arbitrary code inside their microVM, with network
   access. They never see API keys or GitHub tokens: agent keys are swapped in by a proxy,
   and private repos are fetched on the worker's host and copied in.

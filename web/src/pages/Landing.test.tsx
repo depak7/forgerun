@@ -11,6 +11,7 @@ describe("LandingPage", () => {
     render(<LandingPage />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/your own VM/);
     expect(screen.getByText(/every turn in its own sandbox/)).toBeTruthy();
+    expect(screen.getByText(/OpenAI Codex CLI/)).toBeTruthy();
     expect(screen.queryByText(/sign in/i)).toBeNull();
     expect(screen.getByRole("link", { name: /view on GitHub/ }).getAttribute("href")).toBe("https://github.com/depak7/forgerun");
     expect(screen.getByRole("link", { name: "Star on GitHub" }).getAttribute("href")).toBe("https://github.com/depak7/forgerun");

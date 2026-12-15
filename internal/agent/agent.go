@@ -97,10 +97,24 @@ type Providers interface {
 	SecretFor(name, value string) sandbox.Secret
 }
 
+// CredentialOptions is an optional capability for agents that accept one of
+// several mutually exclusive ways to authenticate.
+type CredentialOptions interface {
+	CredentialOptions() []string
+	SecretsFor(name, value string) ([]sandbox.Secret, error)
+}
+
 // CredentialNames is how an agent's credential is named in messages and
 // settings: Credential, or each of a Providers agent's, e.g.
 // "ANTHROPIC_API_KEY, OPENAI_API_KEY or OPENROUTER_API_KEY".
 func CredentialNames(a Agent) string {
+	if o, ok := a.(CredentialOptions); ok {
+		names := o.CredentialOptions()
+		if len(names) == 2 {
+			return names[0] + " or " + names[1]
+		}
+		return strings.Join(names, ", ")
+	}
 	p, ok := a.(Providers)
 	if !ok {
 		return a.Credential()

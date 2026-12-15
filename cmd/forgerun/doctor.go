@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	goruntime "runtime"
 	"strconv"
 	"strings"
@@ -67,6 +68,13 @@ func doctorCmd(args []string) error {
 		return err
 	}
 	env := realEnv(kind)
+	if r == doctor.RoleServe {
+		tailscale := inspectTailscale()
+		if !*asJSON {
+			tailscale = offerTailscaleSetup(tailscale)
+		}
+		env.Tailscale = tailscale.Tailscale
+	}
 	if *quick {
 		env.BootVM = nil
 	}
@@ -90,6 +98,19 @@ func realEnv(kind string) doctor.Env {
 	var agents []doctor.Agent
 	for _, a := range agent.Builtin() {
 		cred := a.Credential()
+		if options, ok := a.(agent.CredentialOptions); ok {
+			cred = agent.CredentialNames(a)
+			for _, name := range options.CredentialOptions() {
+				if os.Getenv(name) != "" {
+					cred = name
+					break
+				}
+				if name == "ChatGPT sign-in" && codexLoginConfigured(home) {
+					cred = name
+					break
+				}
+			}
+		}
 		if p, ok := a.(agent.Providers); ok {
 			// Any one provider's key will do: report the first that's set,
 			// else all their names.
@@ -106,7 +127,12 @@ func realEnv(kind string) doctor.Env {
 	web := &http.Client{Timeout: 10 * time.Second}
 	return doctor.Env{
 		GOOS: goruntime.GOOS, GOARCH: goruntime.GOARCH, Home: home,
-		Getenv:   os.Getenv,
+		Getenv: func(name string) string {
+			if name == "ChatGPT sign-in" && codexLoginConfigured(home) {
+				return "signed in"
+			}
+			return os.Getenv(name)
+		},
 		ReadFile: readHead,
 		Stat:     os.Stat,
 		OpenRW: func(path string) error {
@@ -178,6 +204,16 @@ func realEnv(kind string) doctor.Env {
 		Agents: agents,
 		Now:    time.Now,
 	}
+}
+
+func codexLoginConfigured(home string) bool {
+	path := filepath.Join(home, ".forgerun", "codex", "auth.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	_, _, err = agent.CodexChatGPTCredentials(data)
+	return err == nil
 }
 
 // bootVM starts a small sandbox with the backend called kind, runs one

@@ -37,6 +37,8 @@ func main() {
 		err = doctorCmd(os.Args[2:])
 	case "mcp":
 		err = mcpCmd(os.Args[2:])
+	case "codex":
+		err = codexCmd(os.Args[2:])
 	default:
 		usage()
 	}
@@ -63,14 +65,15 @@ func usage() {
   forgerun worker -server https://… [-name n] [-workers 2] [-sessions 4] [-snapshots=false]
                                             runs turns for a forgerun server; dials out, nothing to open
   forgerun doctor [-role worker|serve|server] [-env file] [-quick] [-json]
-                                            checks this machine's setup and says how to fix what's wrong
+                                            checks setup; for serve, offers private Tailscale access
   forgerun mcp [-server https://…]          MCP tools for a local agent, on stdin/stdout: hand work off to forgerun,
                                             check on it, get its changes (token: FORGERUN_TOKEN, if the server has sign-in)
+  forgerun codex login                     sign in to ChatGPT for Codex tasks on this worker
   forgerun run   -repo <git-url> -prompt <task> [-agent cursor] [-model m] [-effort e] [-timeout 2h] [-out out]
 
 The database URL defaults to $FORGERUN_DATABASE_URL, then $DATABASE_URL, then the docker-compose dev database.
 Agents read their credential when a task needs it: CURSOR_API_KEY (cursor),
-CLAUDE_CODE_OAUTH_TOKEN (claude-code, from claude setup-token), OPENCODE_API_KEY
+CLAUDE_CODE_OAUTH_TOKEN (claude-code, from claude setup-token), Codex ChatGPT sign-in or CODEX_API_KEY, OPENCODE_API_KEY
 (opencode's paid models), and for pi / prime their model's provider's key:
 OPENROUTER_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY (pi and prime); also
 GEMINI_API_KEY, XAI_API_KEY, PRIME_API_KEY (prime). serve also

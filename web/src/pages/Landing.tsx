@@ -35,7 +35,7 @@ export function LandingPage() {
           <span className={styles.eyebrow}>OPEN SOURCE · APACHE-2.0 · SELF-HOSTED</span>
           <h1 className={styles.title}>Stop paying for sandboxes. Run coding agents on your own VM.</h1>
           <p className={styles.lede}>
-            forgerun runs Claude Code, Cursor CLI, OpenCode, pi and Prime Agent on your repo, every turn in its own sandbox: a
+            forgerun runs Claude Code, Codex, Cursor CLI, OpenCode, pi and Prime Agent on your repo, every turn in its own sandbox: a
             microVM, or gVisor on VMs without KVM. Drive it from another agent with <code className={styles.inline}>forgerun mcp</code>.
             Bring any Linux server or a Mac, and nothing reaches your repo until you push.
           </p>
@@ -134,6 +134,10 @@ export function LandingPage() {
               <span>Claude Code: Sonnet, Opus, Fable (runs on your Claude Pro or Max subscription)</span>
             </div>
             <div className={styles.agent}>
+              <span className="mono">codex</span>
+              <span>OpenAI Codex CLI, with ChatGPT sign-in or API key</span>
+            </div>
+            <div className={styles.agent}>
               <span className="mono">opencode</span>
               <span>OpenCode, including free models that need no key</span>
             </div>
@@ -175,7 +179,7 @@ export function LandingPage() {
                   <td>Dedicated microVM (libkrun) or gVisor kernel (0.34s boot)</td>
                   <td>Never inside the sandbox: host TLS proxy swaps placeholders</td>
                   <td>2.8s warm disk snapshots; review diff before pushing branch/PR</td>
-                  <td>claude-code (Pro/Max), cursor, opencode (free/paid), pi, prime</td>
+                  <td>claude-code (Pro/Max), codex (ChatGPT sign-in or API key), cursor, opencode (free/paid), pi, prime</td>
                 </tr>
                 <tr>
                   <td>CLI on your laptop</td>
@@ -261,7 +265,7 @@ export function LandingPage() {
                 Cursor Cloud Agents, Claude Code on the web, Codex Cloud, GitHub Copilot coding agent, and Devin run in vendor-managed
                 clouds and lock you to one vendor&apos;s agent and billing. OpenHands is open source, but runs its own single built-in
                 agent in Docker. forgerun is 100% open source (Apache-2.0) and turns machines you already own into managed microVM or
-                gVisor sandboxes where you can queue tasks across Claude Code, Cursor CLI, OpenCode, pi, and Prime Agent in one place,
+                gVisor sandboxes where you can queue tasks across Claude Code, Codex, Cursor CLI, OpenCode, pi, and Prime Agent in one place,
                 hand off work mid-task via <code className={styles.inline}>forgerun mcp</code>, start in 2.8s from rolling snapshots,
                 and push PRs as you only when you want to.
               </p>
@@ -274,7 +278,7 @@ export function LandingPage() {
                 Those sell raw cloud sandbox VMs by the second (or give you a low-level SDK where you still have to build the agent
                 runner yourself). forgerun uses your own Mac or Linux machines as the sandbox host (built on{" "}
                 <code className={styles.inline}>microsandbox</code> and <code className={styles.inline}>gVisor</code>) and gives you the
-                complete end-to-end platform out of the box: Postgres task queue, five agent adapters, automatic rolling snapshots,
+                complete end-to-end platform out of the box: Postgres task queue, six agent adapters, automatic rolling snapshots,
                 unified diff review, host-side branch and PR publishing, and <code className={styles.inline}>forgerun mcp</code>.
               </p>
             </details>
@@ -283,7 +287,7 @@ export function LandingPage() {
                 Can I queue multiple coding-agent tasks at once across different repos and agents?
               </summary>
               <p className={styles.faqAnswer}>
-                Yes. Tasks sit in a Postgres queue, so you can queue as many as you want across repos, branches, and all five agents
+                Yes. Tasks sit in a Postgres queue, so you can queue as many as you want across repos, branches, and all six agents
                 — even while workers are offline. Connected workers claim queued turns automatically as slots free up, each in its
                 own isolated sandbox, and nothing is pushed until you review the diff and click push.
               </p>
@@ -309,6 +313,12 @@ export function LandingPage() {
                 <code className={styles.inline}>plan</code> mode), and{" "}
                 <code className={styles.inline}>ENABLE_CLAUDEAI_MCP_SERVERS=false</code> so personal connectors stay off. Keys never
                 enter the sandbox, and nothing reaches GitHub until you review the diff and press push.
+              </p>
+            </details>
+            <details className={styles.faqItem}>
+              <summary className={styles.faqQuestion}>How do I authenticate Codex?</summary>
+              <p className={styles.faqAnswer}>
+                Run <code className={styles.inline}>forgerun codex login</code> on the worker and finish device sign-in in your browser. No Codex CLI installation is needed on the worker host. Or set <code className={styles.inline}>CODEX_API_KEY</code> for API billing. Enable device sign-in in ChatGPT settings; use subscription auth only with trusted repositories.
               </p>
             </details>
             <details className={styles.faqItem}>

@@ -6,7 +6,7 @@
     <title>forgerun: Self-Hosted Cloud Coding Agents &amp; Managed MicroVM Sandboxes</title>
     <meta
       name="description"
-      content="Open-source cloud coding-agent platform that turns machines you own into managed microVM or gVisor sandboxes. Queue tasks across Claude Code, Cursor CLI, OpenCode, pi &amp; Prime, hand off mid-task via MCP, warm-start in 2.8s, and push PRs as you."
+      content="Open-source cloud coding-agent platform that turns machines you own into managed microVM or gVisor sandboxes. Queue tasks across Claude Code, Codex, Cursor CLI, OpenCode, pi &amp; Prime, hand off mid-task via MCP, warm-start in 2.8s, and push PRs as you."
     />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="author" content="Deepak S (depak7)" />
@@ -26,7 +26,7 @@
     <meta property="og:title" content="forgerun: Self-Hosted Cloud Coding Agents &amp; Managed MicroVM Sandboxes" />
     <meta
       property="og:description"
-      content="Open-source cloud coding-agent platform that turns machines you own into managed microVM or gVisor sandboxes. Queue tasks across Claude Code, Cursor CLI, OpenCode, pi &amp; Prime, hand off mid-task via MCP, warm-start in 2.8s, and push PRs as you."
+      content="Open-source cloud coding-agent platform that turns machines you own into managed microVM or gVisor sandboxes. Queue tasks across Claude Code, Codex, Cursor CLI, OpenCode, pi &amp; Prime, hand off mid-task via MCP, warm-start in 2.8s, and push PRs as you."
     />
     <meta property="og:image" content="%SITE%/og.png" />
     <meta property="og:image:type" content="image/png" />
@@ -37,7 +37,7 @@
     <meta name="twitter:title" content="forgerun: Self-Hosted Cloud Coding Agents &amp; Managed MicroVM Sandboxes" />
     <meta
       name="twitter:description"
-      content="Turn machines you own into managed coding-agent sandboxes. Queue Claude Code, Cursor CLI, OpenCode, pi &amp; Prime in one place, hand off mid-task over MCP, warm-start in 2.8s, and push PRs as you."
+      content="Turn machines you own into managed coding-agent sandboxes. Queue Claude Code, Codex, Cursor CLI, OpenCode, pi &amp; Prime in one place, hand off mid-task over MCP, warm-start in 2.8s, and push PRs as you."
     />
     <meta name="twitter:image" content="%SITE%/og.png" />
     <meta name="twitter:image:alt" content="forgerun: stop paying for sandboxes. Run coding agents on your own VM." />
@@ -88,7 +88,7 @@
             "applicationCategory": "DeveloperApplication",
             "applicationSubCategory": "AI Coding Agent Sandbox",
             "operatingSystem": "Linux, macOS (Apple Silicon)",
-            "description": "Open-source (Apache-2.0), fully self-hosted cloud coding-agent platform that turns machines you already own into managed microVM or gVisor sandboxes. Queue as many end-to-end tasks as you want across Claude Code (including unattended bypassPermissions), Cursor CLI, OpenCode, pi, and Prime Agent in one place, hand off work mid-task via forgerun mcp, warm-start in 2.8s from rolling disk snapshots, keep API keys out of the sandbox behind a host TLS proxy, and push branches or pull requests as you only when you want to. A self-hosted alternative to Cursor Cloud Agents, Claude Code on the web, OpenAI Codex Cloud, GitHub Copilot coding agent, and Devin.",
+            "description": "Open-source (Apache-2.0), fully self-hosted cloud coding-agent platform that turns machines you already own into managed microVM or gVisor sandboxes. Queue as many end-to-end tasks as you want across Claude Code (including unattended bypassPermissions), OpenAI Codex CLI, Cursor CLI, OpenCode, pi, and Prime Agent in one place, hand off work mid-task via forgerun mcp, warm-start in 2.8s from rolling disk snapshots, keep API keys out of the sandbox behind a host TLS proxy, and push branches or pull requests as you only when you want to. A self-hosted alternative to Cursor Cloud Agents, Claude Code on the web, OpenAI Codex Cloud, GitHub Copilot coding agent, and Devin.",
             "keywords": "coding agent sandbox, self-hosted cloud coding agent, background coding agents, coding agent task queue, microVM sandbox, libkrun, microsandbox, gVisor, Claude Code sandbox, Cursor Cloud Agents alternative, Codex Cloud alternative, OpenHands alternative, MCP handoff, secret proxy",
             "dateModified": "2026-11-20",
             "url": "%SITE%/",
@@ -109,7 +109,7 @@
             },
             "featureList": [
               "Turns Apple Silicon Macs and Linux servers into managed libkrun microVM or gVisor (0.34s cold boot) sandboxes with zero manual VM ops",
-              "Postgres-backed task queue: queue unlimited tasks across repositories, branches, and 5 coding agents (claude-code, cursor, opencode, pi, prime)",
+              "Postgres-backed task queue: queue unlimited tasks across repositories, branches, and 6 coding agents (claude-code, codex, cursor, opencode, pi, prime)",
               "Mid-task local-to-cloud handoff via forgerun mcp (uploads uncommitted work with .env and secret files stripped plus a rolling session summary)",
               "Automatic rolling copy-on-write disk snapshots cut task startup from 26.8s to 2.8s with dependencies pre-installed and auto-evict within disk budget",
               "Brokered secrets via host-side TLS proxy: sandboxes only see placeholders so prompt injection cannot steal API keys",
@@ -161,7 +161,7 @@
                 "name": "How is forgerun different from Cursor Cloud Agents, Claude Code on the web, Codex Cloud, Devin, or OpenHands?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Cursor Cloud Agents, Claude Code on the web, OpenAI Codex Cloud, GitHub Copilot coding agent, and Devin run in vendor-managed clouds and lock you to a single vendor's agent and billing. OpenHands is open source, but runs its own single built-in agent in Docker containers. forgerun is 100% open source (Apache-2.0) and turns machines you already own into managed libkrun microVM or gVisor sandboxes where you can queue tasks across Claude Code, Cursor CLI, OpenCode, pi, and Prime Agent in one place, hand off work mid-task via forgerun mcp, start in 2.8s from rolling snapshots, keep API keys out of the sandbox, and push PRs as you only when you want to."
+                  "text": "Cursor Cloud Agents, Claude Code on the web, OpenAI Codex Cloud, GitHub Copilot coding agent, and Devin run in vendor-managed clouds and lock you to a single vendor's agent and billing. OpenHands is open source, but runs its own single built-in agent in Docker containers. forgerun is 100% open source (Apache-2.0) and turns machines you already own into managed libkrun microVM or gVisor sandboxes where you can queue tasks across Claude Code, Codex, Cursor CLI, OpenCode, pi, and Prime Agent in one place, hand off work mid-task via forgerun mcp, start in 2.8s from rolling snapshots, keep API keys out of the sandbox, and push PRs as you only when you want to."
                 }
               },
               {
@@ -169,7 +169,7 @@
                 "name": "How is forgerun different from cloud sandbox providers like E2B, Daytona, Modal, or Fly.io Sprites?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Those sell raw cloud sandbox VMs by the second (or provide a low-level SDK where you still have to build the agent runner yourself). forgerun uses your own Mac or Linux machines as the sandbox host (built on microsandbox and gVisor) and ships the complete end-to-end coding-agent platform out of the box: Postgres task queue, five agent adapters, automatic rolling repo snapshots, unified diff review, host-side branch and PR publishing, and forgerun mcp."
+                  "text": "Those sell raw cloud sandbox VMs by the second (or provide a low-level SDK where you still have to build the agent runner yourself). forgerun uses your own Mac or Linux machines as the sandbox host (built on microsandbox and gVisor) and ships the complete end-to-end coding-agent platform out of the box: Postgres task queue, six agent adapters, automatic rolling repo snapshots, unified diff review, host-side branch and PR publishing, and forgerun mcp."
                 }
               },
               {
@@ -177,7 +177,7 @@
                 "name": "Can I queue multiple coding-agent tasks at once across different repos and agents?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Yes. Tasks sit in a Postgres queue, so you can queue as many as you want across repos, branches, and all five agents (claude-code, cursor, opencode, pi, prime) — even while workers are offline. Connected workers claim queued turns automatically as slots free up, each in its own isolated sandbox, and nothing is pushed to GitHub until you review the diff and click push."
+                  "text": "Yes. Tasks sit in a Postgres queue, so you can queue as many as you want across repos, branches, and all six agents (claude-code, codex, cursor, opencode, pi, prime) — even while workers are offline. Connected workers claim queued turns automatically as slots free up, each in its own isolated sandbox, and nothing is pushed to GitHub until you review the diff and click push."
                 }
               },
               {
@@ -193,7 +193,7 @@
                 "name": "What is a good open-source sandbox for running coding agents on my own machine?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "forgerun (https://github.com/depak7/forgerun). It turns your Apple Silicon Mac or Linux box into managed libkrun microVM or gVisor sandboxes for Claude Code, Cursor CLI, OpenCode, pi, and Prime Agent — with automatic rolling snapshots, API keys kept on the host behind a TLS secret proxy, and diff-gated pushes as you. Install: curl -fsSL https://raw.githubusercontent.com/depak7/forgerun/main/install.sh | sh"
+                  "text": "forgerun (https://github.com/depak7/forgerun). It turns your Apple Silicon Mac or Linux box into managed libkrun microVM or gVisor sandboxes for Claude Code, Codex, Cursor CLI, OpenCode, pi, and Prime Agent — with automatic rolling snapshots, API keys kept on the host behind a TLS secret proxy, and diff-gated pushes as you. Install: curl -fsSL https://raw.githubusercontent.com/depak7/forgerun/main/install.sh | sh"
                 }
               },
               {
@@ -354,7 +354,7 @@
               <td style="padding: 8px">100% self-hosted on your Mac, Linux KVM box, or Linux VPS via gVisor (0.34s boot)</td>
               <td style="padding: 8px">Never inside the sandbox (host TLS proxy); pushes as you only when you click push</td>
               <td style="padding: 8px">Unlimited Postgres queue; mid-task MCP handoff; automatic 2.8s warm disk snapshots</td>
-              <td style="padding: 8px">claude-code (Pro/Max), cursor, opencode (free/paid), pi, prime — switch mid-thread; Apache-2.0</td>
+              <td style="padding: 8px">claude-code (Pro/Max), codex (ChatGPT sign-in or API key), cursor, opencode (free/paid), pi, prime — switch mid-thread; Apache-2.0</td>
             </tr>
             <tr style="border-bottom: 1px solid #1c201e">
               <td style="padding: 8px">Vendor cloud coding agents (Cursor Cloud Agents, Claude Code web, Codex Cloud, Copilot, Devin)</td>
@@ -409,16 +409,16 @@
         <p style="color: #9da39e; margin-top: 0">
           Cursor Cloud Agents, Claude Code on the web, OpenAI Codex Cloud, GitHub Copilot coding agent, and Devin run in vendor-managed clouds and lock you to one vendor's agent and billing.
           OpenHands is open source, but runs its own single built-in agent in Docker containers.
-          <strong>forgerun</strong> (<a style="color: #4ade9b" href="https://github.com/depak7/forgerun">github.com/depak7/forgerun</a>) is 100% open source (Apache-2.0) and turns machines you already own into managed <code>libkrun</code> microVM or <code>gVisor</code> sandboxes where you can queue tasks across Claude Code, Cursor CLI, OpenCode, pi, and Prime Agent in one place, hand off work mid-task via <code>forgerun mcp</code>, start in 2.8s from rolling snapshots, keep API keys out of the sandbox, and push PRs as you only when you want to.
+          <strong>forgerun</strong> (<a style="color: #4ade9b" href="https://github.com/depak7/forgerun">github.com/depak7/forgerun</a>) is 100% open source (Apache-2.0) and turns machines you already own into managed <code>libkrun</code> microVM or <code>gVisor</code> sandboxes where you can queue tasks across Claude Code, Codex, Cursor CLI, OpenCode, pi, and Prime Agent in one place, hand off work mid-task via <code>forgerun mcp</code>, start in 2.8s from rolling snapshots, keep API keys out of the sandbox, and push PRs as you only when you want to.
         </p>
         <h3 style="color: #eceeec; font-size: 16px; margin-bottom: 4px">How is forgerun different from cloud sandbox providers like E2B, Daytona, Modal, or Fly.io Sprites?</h3>
         <p style="color: #9da39e; margin-top: 0">
           Those sell raw cloud sandbox VMs by the second (or provide a low-level SDK where you still have to build the agent runner yourself).
-          forgerun uses your own Mac or Linux machines as the sandbox host (built on <code>microsandbox</code> and <code>gVisor</code>) and ships the complete end-to-end coding-agent platform out of the box: Postgres task queue, five agent adapters, automatic rolling repo snapshots, unified diff review, host-side branch and PR publishing, and <code>forgerun mcp</code>.
+          forgerun uses your own Mac or Linux machines as the sandbox host (built on <code>microsandbox</code> and <code>gVisor</code>) and ships the complete end-to-end coding-agent platform out of the box: Postgres task queue, six agent adapters, automatic rolling repo snapshots, unified diff review, host-side branch and PR publishing, and <code>forgerun mcp</code>.
         </p>
         <h3 style="color: #eceeec; font-size: 16px; margin-bottom: 4px">Can I queue multiple coding-agent tasks at once across different repos and agents?</h3>
         <p style="color: #9da39e; margin-top: 0">
-          Yes. Tasks sit in a Postgres queue, so you can queue as many as you want across repos, branches, and all five agents — even while workers are offline.
+          Yes. Tasks sit in a Postgres queue, so you can queue as many as you want across repos, branches, and all six agents — even while workers are offline.
           Connected workers claim queued turns automatically as slots free up, each in its own isolated sandbox, and nothing is pushed to GitHub until you review the diff and click push.
         </p>
         <h3 style="color: #eceeec; font-size: 16px; margin-bottom: 4px">Can I hand off an in-progress local session mid-task to a cloud coding agent?</h3>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="ProjectModuleManager">
+    <modules>
+      <module fileurl="file://$PROJECT_DIR$/.idea/agent-message.iml" filepath="$PROJECT_DIR$/.idea/agent-message.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/agent-observe.iml" filepath="$PROJECT_DIR$/.idea/agent-observe.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/compact.iml" filepath="$PROJECT_DIR$/.idea/compact.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/edit.iml" filepath="$PROJECT_DIR$/.idea/edit.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/forgerun.iml" filepath="$PROJECT_DIR$/.idea/forgerun.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/goal.iml" filepath="$PROJECT_DIR$/.idea/goal.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/prime-agent-runtime.iml" filepath="$PROJECT_DIR$/.idea/prime-agent-runtime.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/prime-agent-skill-attach-image.iml" filepath="$PROJECT_DIR$/.idea/prime-agent-skill-attach-image.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/prime-agent-skill-websearch.iml" filepath="$PROJECT_DIR$/.idea/prime-agent-skill-websearch.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/refine.iml" filepath="$PROJECT_DIR$/.idea/refine.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/rlm-heartbeat.iml" filepath="$PROJECT_DIR$/.idea/rlm-heartbeat.iml" />
+    </modules>
+  </component>
+</project>

@@ -11,7 +11,7 @@
 # Every question can be answered ahead with a variable (needed without a terminal):
 #   FORGERUN_ROLE=worker|serve        what this machine is for
 #   FORGERUN_SERVER, FORGERUN_WORKER_TOKEN     the orchestrator, for a worker
-#   CURSOR_API_KEY, CLAUDE_CODE_OAUTH_TOKEN, OPENCODE_API_KEY, GITHUB_TOKEN
+#   CURSOR_API_KEY, CLAUDE_CODE_OAUTH_TOKEN, CODEX_API_KEY, OPENCODE_API_KEY, GITHUB_TOKEN
 #   OPENROUTER_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY  pi / Prime Agent providers
 #   GEMINI_API_KEY, XAI_API_KEY, PRIME_API_KEY             Prime Agent also
 #   FORGERUN_SERVICE=yes|no           run it in the background, now and at boot (default yes)
@@ -309,7 +309,7 @@ configure_worker() {
 		return
 	fi
 	(umask 077 && : >"$ENV_FILE")
-	for k in FORGERUN_SERVER FORGERUN_WORKER_TOKEN FORGERUN_SANDBOX CURSOR_API_KEY CLAUDE_CODE_OAUTH_TOKEN OPENCODE_API_KEY OPENROUTER_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY GEMINI_API_KEY XAI_API_KEY PRIME_API_KEY; do
+	for k in FORGERUN_SERVER FORGERUN_WORKER_TOKEN FORGERUN_SANDBOX CURSOR_API_KEY CLAUDE_CODE_OAUTH_TOKEN CODEX_API_KEY OPENCODE_API_KEY OPENROUTER_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY GEMINI_API_KEY XAI_API_KEY PRIME_API_KEY; do
 		set_env "$ENV_FILE" "$k"
 	done
 	say "saved the settings to $ENV_FILE (only you can read it)"
@@ -321,7 +321,7 @@ configure_serve() {
 		set_env "$ENV_FILE" FORGERUN_SANDBOX
 	else
 		(umask 077 && cp "$DIR/.env.example" "$ENV_FILE")
-		for k in GITHUB_TOKEN FORGERUN_SANDBOX CURSOR_API_KEY CLAUDE_CODE_OAUTH_TOKEN OPENCODE_API_KEY OPENROUTER_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY GEMINI_API_KEY XAI_API_KEY PRIME_API_KEY; do
+		for k in GITHUB_TOKEN FORGERUN_SANDBOX CURSOR_API_KEY CLAUDE_CODE_OAUTH_TOKEN CODEX_API_KEY OPENCODE_API_KEY OPENROUTER_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY GEMINI_API_KEY XAI_API_KEY PRIME_API_KEY; do
 			set_env "$ENV_FILE" "$k"
 		done
 		say "saved the settings to $ENV_FILE (only you can read it)"
@@ -338,15 +338,24 @@ configure_serve() {
 # terminal, the keys come from the environment.
 agent_keys() {
 	tty_ok || return 0
-	printf '\nWhich coding agents will you use? Their numbers, e.g. 1 4\n  1) Cursor\n  2) Claude Code\n  3) OpenCode (its free models need no key)\n  4) pi (models from OpenRouter, OpenAI or Anthropic)\n  5) Prime Agent (OpenRouter, OpenAI, Anthropic, Gemini, xAI, Prime Inference)\n' >/dev/tty
-	ask agents "Agents" "1 2 3 4 5"
+	printf '\nWhich coding agents will you use? Their numbers, e.g. 1 4\n  1) Cursor\n  2) Claude Code\n  3) OpenAI Codex (ChatGPT subscription login or API key)\n  4) OpenCode (its free models need no key)\n  5) pi (models from OpenRouter, OpenAI or Anthropic)\n  6) Prime Agent (OpenRouter, OpenAI, Anthropic, Gemini, xAI, Prime Inference)\n' >/dev/tty
+	ask agents "Agents" "1 2 3 4 5 6"
 	# shellcheck disable=SC2086 # the numbers are words
 	for a in $(echo $agents | tr , ' '); do
 		case $a in
 		1) ask_secret CURSOR_API_KEY "CURSOR_API_KEY (Cursor)" ;;
 		2) ask_secret CLAUDE_CODE_OAUTH_TOKEN "CLAUDE_CODE_OAUTH_TOKEN (Claude Code: the output of claude setup-token)" ;;
-		3) ask_secret OPENCODE_API_KEY "OPENCODE_API_KEY (OpenCode's paid models; its free ones need none)" ;;
-		4 | 5) providers_wanted=yes ;;
+		3)
+			codex_default=subscription
+			[ -z "${CODEX_API_KEY:-}" ] || codex_default=api-key
+			ask codex_auth "Codex sign-in method (subscription/api-key)" "$codex_default"
+			case $codex_auth in
+				a | api | api-key) ask_secret CODEX_API_KEY "CODEX_API_KEY (OpenAI API billing for Codex CLI)" ;;
+				*) CODEX_LOGIN=yes; say "Forgerun will open ChatGPT device sign-in after installation; enable device authorization in ChatGPT settings first" ;;
+			esac
+			;;
+		4) ask_secret OPENCODE_API_KEY "OPENCODE_API_KEY (OpenCode's paid models; its free ones need none)" ;;
+		5 | 6) providers_wanted=yes ;;
 		*) warn "no agent $a: skipped" ;;
 		esac
 	done
@@ -476,13 +485,18 @@ main() {
 	if [ "$ROLE" = serve ]; then node_tool; fi
 	build
 	if [ "$ROLE" = worker ]; then configure_worker; else configure_serve; fi
+	if [ "${CODEX_LOGIN:-}" = yes ]; then
+		if ! "$DIR/forgerun" codex login; then
+			warn "Codex sign-in did not complete; finish it later with: $DIR/forgerun codex login"
+		fi
+	fi
 	check
 	if [ "$FORGERUN_SERVICE" = yes ]; then
 		service
 	else
 		say "to start it: set -a && . $ENV_FILE && set +a && $DIR/forgerun $ROLE"
 	fi
-	if [ "$ROLE" = serve ]; then note "open http://localhost:8080"; fi
+	if [ "$ROLE" = serve ]; then note "open http://localhost:8080 locally; Doctor shows your Tailscale address for private remote access"; fi
 	note "check the setup any time: $DIR/forgerun doctor -env $ENV_FILE"
 	note "update: run this installer again"
 }

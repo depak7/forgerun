@@ -11,7 +11,7 @@ import (
 func TestSet(t *testing.T) {
 	ctx := context.Background()
 	s := NewSet(StaticCredentials{"CURSOR_API_KEY": "k"}, Builtin()...)
-	if ids := s.IDs(); !slices.Equal(ids, []string{"claude-code", "cursor", "opencode", "pi", "prime"}) {
+	if ids := s.IDs(); !slices.Equal(ids, []string{"claude-code", "codex", "cursor", "opencode", "pi", "prime"}) {
 		t.Errorf("IDs = %v", ids)
 	}
 	if _, err := s.Get("nope"); !errors.Is(err, ErrUnknownAgent) {
@@ -28,6 +28,9 @@ func TestSet(t *testing.T) {
 	err = s.Check(ctx, "claude-code")
 	if !errors.Is(err, ErrNoCredential) || !strings.Contains(err.Error(), "set CLAUDE_CODE_OAUTH_TOKEN") {
 		t.Errorf("claude-code without a token: %v", err)
+	}
+	if err := s.Check(ctx, "codex"); !errors.Is(err, ErrNoCredential) || !strings.Contains(err.Error(), "ChatGPT sign-in or CODEX_API_KEY") {
+		t.Errorf("codex without a login or API key: %v", err)
 	}
 	if err := s.Check(ctx, "cursor"); err != nil {
 		t.Errorf("cursor: %v", err)

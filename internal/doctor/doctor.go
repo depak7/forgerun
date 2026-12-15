@@ -54,7 +54,17 @@ var (
 // Agent is an agent's credential, for the keys check.
 type Agent struct {
 	ID         string
-	Credential string // e.g. "CURSOR_API_KEY"; "" if it needs none
+	Credential string // credential setting or sign-in method; "" if none
+}
+
+// Tailscale reports whether this machine can share Forgerun privately with its
+// tailnet. Doctor leaves any existing Serve route untouched.
+type Tailscale struct {
+	Installed       bool
+	Connected       bool
+	DNSName         string
+	ServeConfigured bool
+	ForgerunServed  bool
 }
 
 // Env is everything the checks look at. A nil func skips what needs it.
@@ -85,6 +95,7 @@ type Env struct {
 	GitHub     func(ctx context.Context, token string) (login string, expires time.Time, err error)
 	SignIn     func() error // validates the sign-in settings, as serve does at start
 	Agents     []Agent
+	Tailscale  Tailscale
 	Now        func() time.Time
 }
 
@@ -122,6 +133,9 @@ func Run(ctx context.Context, role Role, e Env) []Result {
 		add(githubToken(ctx, e))
 		add(signIn(e))
 	}
+	if role == RoleServe {
+		add(tailscaleAccess(e))
+	}
 	if role == RoleServer {
 		add(workerToken(e))
 	}
@@ -134,6 +148,37 @@ func Run(ctx context.Context, role Role, e Env) []Result {
 		}
 	}
 	return out
+}
+
+func tailscaleAccess(e Env) Result {
+	r := Result{Name: "Tailscale access"}
+	switch {
+	case !e.Tailscale.Installed:
+		r.Status = Warn
+		r.Detail = "Tailscale is not installed; local access still works"
+		r.Fix = "install Tailscale from https://tailscale.com/download, sign in, then run forgerun doctor"
+	case !e.Tailscale.Connected:
+		r.Status = Warn
+		r.Detail = "Tailscale is installed but this laptop is not connected"
+		r.Fix = "connect this laptop to your tailnet, then run forgerun doctor"
+	case e.Tailscale.ForgerunServed:
+		r.Status = Pass
+		host := strings.TrimSuffix(e.Tailscale.DNSName, ".")
+		if host == "" {
+			r.Detail = "Forgerun is shared with your tailnet through Tailscale Serve"
+		} else {
+			r.Detail = "https://" + host
+		}
+	case e.Tailscale.ServeConfigured:
+		r.Status = Warn
+		r.Detail = "Tailscale Serve already has another route; it was left unchanged"
+		r.Fix = "review `tailscale serve status` before changing its existing route"
+	default:
+		r.Status = Warn
+		r.Detail = "connected to Tailscale; Forgerun is not shared yet"
+		r.Fix = "run forgerun doctor in a terminal and choose to set up private access"
+	}
+	return r
 }
 
 // Failed reports whether any check failed.
@@ -490,8 +535,9 @@ func workerToken(e Env) Result {
 }
 
 func keys(e Env) Result {
-	r := Result{Name: "agent keys"}
+	r := Result{Name: "agent credentials"}
 	var set, missing []string
+	needsCodexLogin, needsOtherCredentials := false, false
 	for _, a := range e.Agents {
 		if a.Credential == "" {
 			continue
@@ -500,16 +546,34 @@ func keys(e Env) Result {
 			set = append(set, a.ID)
 		} else {
 			missing = append(missing, a.ID+" ("+a.Credential+")")
+			if a.ID == "codex" {
+				needsCodexLogin = true
+			} else {
+				needsOtherCredentials = true
+			}
+		}
+	}
+	fix := "only models that need no key (OpenCode's free ones) will run; add keys to the env file for the others"
+	if needsCodexLogin {
+		fix = "run `forgerun codex login` to sign in with ChatGPT, or set CODEX_API_KEY for API billing"
+		if needsOtherCredentials {
+			fix += "; add other missing agent credentials to the env file"
 		}
 	}
 	switch {
 	case len(set) == 0:
 		r.Status, r.Detail = Warn, "none set"
-		r.Fix = "only models that need no key (OpenCode's free ones) will run; add keys to the env file for the others"
+		r.Fix = fix
 	default:
 		r.Status, r.Detail = Pass, "set: "+strings.Join(set, ", ")
 		if len(missing) > 0 {
 			r.Detail += "; not set: " + strings.Join(missing, ", ")
+			if needsCodexLogin {
+				r.Fix = "run `forgerun codex login` for Codex ChatGPT sign-in, or set CODEX_API_KEY for API billing"
+				if needsOtherCredentials {
+					r.Fix += "; configure the other missing agent credentials"
+				}
+			}
 		}
 	}
 	return r

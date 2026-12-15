@@ -6,7 +6,7 @@
 [![Website](https://img.shields.io/badge/website-forgerun.depak.dev-4ADE9B)](https://forgerun.depak.dev)
 
 **Turn machines you already own into managed sandboxes for coding agents.**
-Start threads on Claude Code, Cursor CLI, OpenCode, pi or Prime Agent from the web UI, or from another agent over MCP (`forgerun mcp`).
+Start threads on Claude Code, OpenAI Codex, Cursor CLI, OpenCode, pi or Prime Agent from the web UI, or from another agent over MCP (`forgerun mcp`).
 Each thread runs end to end in its own isolated microVM ([microsandbox](https://github.com/superradcompany/microsandbox)) or [gVisor](https://gvisor.dev) sandbox on your Mac or Linux box; you review the diff and push a branch or PR as you, only if you want it.
 
 <p align="center">
@@ -94,7 +94,7 @@ When you want to run cloud coding agents end to end off your laptop, here is how
 
 | Setup | Where control plane & sandboxes run | API keys & GitHub push | Queue, handoff & snapshots | Agents & cost |
 |---|---|---|---|---|
-| **forgerun (machines you already own)** | **100% self-hosted** on your Apple Silicon Mac, Linux KVM box, or Linux VPS via `gVisor` (0.34 s cold boot); managed automatically with outbound HTTPS workers | **Never inside the sandbox:** brokered placeholders swapped by a host TLS proxy; host pushes **as you** only when you click push | Unlimited Postgres task queue; **mid-task local → cloud handoff** (`forgerun mcp`); automatic rolling disk snapshots (**2.8 s** warm starts) | `claude-code` (Pro/Max), `cursor`, `opencode` (free or paid), `pi`, `prime` — switch agents mid-thread; **open source (Apache-2.0)** |
+| **forgerun (machines you already own)** | **100% self-hosted** on your Apple Silicon Mac, Linux KVM box, or Linux VPS via `gVisor` (0.34 s cold boot); managed automatically with outbound HTTPS workers | **Never inside the sandbox:** brokered placeholders swapped by a host TLS proxy; host pushes **as you** only when you click push | Unlimited Postgres task queue; **mid-task local → cloud handoff** (`forgerun mcp`); automatic rolling disk snapshots (**2.8 s** warm starts) | `claude-code` (Pro/Max), `codex` (ChatGPT sign-in or API key), `cursor`, `opencode` (free or paid), `pi`, `prime` — switch agents mid-thread; **open source (Apache-2.0)** |
 | **Vendor cloud coding agents** (Cursor Cloud Agents, Claude Code on the web, OpenAI Codex Cloud, GitHub Copilot coding agent, Devin) | Vendor-managed cloud VMs (shared host kernel on self-hosted runners) | Managed on vendor cloud; env secrets often visible to the agent or left to you on self-hosted runners | Vendor web/mobile/editor tasks and cloud environments | Locked to one vendor's agent and seat/usage billing |
 | **Single-agent open-source runners** (OpenHands / OpenDevin) | Docker containers on your machine or vendor cloud | API keys typically passed via config or container environment | Web UI for its own built-in agent loop; cold container workspace per conversation | Runs OpenHands' own agent rather than orchestrating Claude Code, Cursor CLI, OpenCode, pi, and Prime side by side |
 | **Cloud sandbox providers & SDKs** (E2B, Daytona, Modal, Fly.io Sprites, `microsandbox`) | Paid cloud microVMs or low-level runtime SDK | Varies (`microsandbox` brokers secrets; cloud sandboxes typically use env vars unless you add a proxy) | Low-level primitive: you build the task queue, web UI, sessions, diff review, PR flow, and workers yourself *(forgerun is built on `microsandbox` & `gVisor`)* | Per-second cloud VM billing or DIY orchestration stack |
@@ -196,11 +196,24 @@ first start; the agent images are pulled the first time an agent runs.
 | `GITHUB_TOKEN` | Required. A fine-grained token with *Contents* and *Pull requests* read/write on the repos you'll use. |
 | `CURSOR_API_KEY` | For the `cursor` agent. |
 | `CLAUDE_CODE_OAUTH_TOKEN` | For `claude-code`; the output of `claude setup-token` (Pro/Max subscription). |
+| `CODEX_API_KEY` | Optional alternative for `codex`; an OpenAI API key for API billing. |
 | `OPENCODE_API_KEY` | Optional, for `opencode`'s paid models: a key from an [OpenCode Console](https://opencode.ai/console) service account ("Inference only"). Its free models need no key. |
 | `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | For `pi` and `prime`: the API key of each provider whose models you'll pick (an `openrouter/…` model needs `OPENROUTER_API_KEY`, and so on). Subscription logins can't be used. Each key is sent only to its provider's API. |
 | `GEMINI_API_KEY`, `XAI_API_KEY`, `PRIME_API_KEY` | For `prime` only: Google Gemini, xAI, and Prime Inference. |
 
-An agent without its key is still listed; only its tasks are refused, except on models that need no key.
+An agent without its credentials is still listed; only its tasks are refused, except on models that need no credentials.
+
+For a worker using subscription auth, run `forgerun codex login` on that
+machine once and finish the device sign-in in your browser. Forgerun runs the
+pinned Codex CLI in a temporary sandbox, so the worker host needs no Codex CLI
+installation or Codex agent image build.
+Device sign-in must be enabled in your ChatGPT account or workspace settings.
+Forgerun keeps that sign-in in its own Codex home, separate from your personal Codex CLI settings. The worker
+passes only the access token and account ID through its secret proxy; the
+refresh token stays on the worker. Re-run the login command if the session
+expires. ChatGPT account authentication is intended for trusted runners: use
+it only with repositories whose code you trust, and use `CODEX_API_KEY` for
+public or untrusted repos.
 
 ### Claude Code on your own subscription
 
@@ -379,7 +392,7 @@ make dev-web                                     # UI with live reload on :5173
 cmd/forgerun/       serve (everything), server (orchestrator only), worker, doctor, run (one task, no database)
 install.sh          the one-step installer (worker or everything on one machine)
 internal/doctor/    forgerun doctor's checks
-internal/agent/     agent adapters: Claude Code, Cursor, OpenCode, pi, Prime; provider keys
+internal/agent/     agent adapters: Claude Code, Codex, Cursor, OpenCode, pi, Prime; provider keys
 internal/models/    agents' models: families, efforts, resolving a choice to a model
 internal/task/      the runner: sessions, turns, replay, branches
 internal/sandbox/   the sandbox backends: microsandbox (microVMs) and gVisor (Docker + runsc)
@@ -406,7 +419,7 @@ docs/experiments.md what each experiment showed, and why things are the way they
 <summary><b>How is forgerun different from Cursor Cloud Agents, Claude Code on the web, Codex Cloud, Devin, or OpenHands?</b></summary>
 <br />
 
-Cursor Cloud Agents, Claude Code on the web, OpenAI Codex Cloud, GitHub Copilot coding agent, and Devin run in vendor-managed clouds and lock you to a single vendor's agent and billing. OpenHands is open source, but runs its own single built-in agent in Docker containers. [forgerun](https://github.com/depak7/forgerun) is **100% open source (Apache-2.0)** and turns machines you already own into managed `libkrun` microVM or `gVisor` sandboxes where you can queue tasks across Claude Code, Cursor CLI, OpenCode, pi, and Prime Agent in one place, hand off work mid-task via `forgerun mcp`, start in 2.8s from rolling snapshots, keep API keys out of the sandbox, and push PRs as you only when you want to.
+Cursor Cloud Agents, Claude Code on the web, OpenAI Codex Cloud, GitHub Copilot coding agent, and Devin run in vendor-managed clouds and lock you to a single vendor's agent and billing. OpenHands is open source, but runs its own single built-in agent in Docker containers. [forgerun](https://github.com/depak7/forgerun) is **100% open source (Apache-2.0)** and turns machines you already own into managed `libkrun` microVM or `gVisor` sandboxes where you can queue tasks across Claude Code, Codex, Cursor CLI, OpenCode, pi, and Prime Agent in one place, hand off work mid-task via `forgerun mcp`, start in 2.8s from rolling snapshots, keep API keys out of the sandbox, and push PRs as you only when you want to.
 
 </details>
 
@@ -414,7 +427,7 @@ Cursor Cloud Agents, Claude Code on the web, OpenAI Codex Cloud, GitHub Copilot 
 <summary><b>How is forgerun different from cloud sandbox providers like E2B, Daytona, Modal, or Fly.io Sprites?</b></summary>
 <br />
 
-Those sell raw cloud sandbox VMs by the second (or provide a low-level SDK where you still have to build the agent runner yourself). forgerun uses your own Mac or Linux machines as the sandbox host (built on [microsandbox](https://github.com/superradcompany/microsandbox) and [gVisor](https://gvisor.dev)) and ships the complete end-to-end coding-agent platform out of the box: Postgres task queue, five agent adapters, automatic rolling repo snapshots, a diff-review web UI, host-side branch and PR publishing, GitHub OAuth, outbound remote workers, and `forgerun mcp`.
+Those sell raw cloud sandbox VMs by the second (or provide a low-level SDK where you still have to build the agent runner yourself). forgerun uses your own Mac or Linux machines as the sandbox host (built on [microsandbox](https://github.com/superradcompany/microsandbox) and [gVisor](https://gvisor.dev)) and ships the complete end-to-end coding-agent platform out of the box: Postgres task queue, six agent adapters, automatic rolling repo snapshots, a diff-review web UI, host-side branch and PR publishing, GitHub OAuth, outbound remote workers, and `forgerun mcp`.
 
 </details>
 
@@ -422,7 +435,7 @@ Those sell raw cloud sandbox VMs by the second (or provide a low-level SDK where
 <summary><b>Can I queue multiple coding-agent tasks at once across different repos and agents?</b></summary>
 <br />
 
-Yes. Tasks are queued in Postgres, so you can queue as many tasks as you want across repos, branches, and all five agents (`claude-code`, `cursor`, `opencode`, `pi`, `prime`) — even while workers are offline. Connected workers claim queued turns automatically as slots open, each in its own isolated sandbox, and nothing is pushed to GitHub until you review the diff and click push.
+Yes. Tasks are queued in Postgres, so you can queue as many tasks as you want across repos, branches, and all six agents (`claude-code`, `codex`, `cursor`, `opencode`, `pi`, `prime`) — even while workers are offline. Connected workers claim queued turns automatically as slots open, each in its own isolated sandbox, and nothing is pushed to GitHub until you review the diff and click push.
 
 </details>
 
@@ -438,7 +451,7 @@ Yes. Connect `forgerun mcp` to Claude Code, Cursor, or Codex and ask it to hand 
 <summary><b>What is a good open-source sandbox for running coding agents on my own machine?</b></summary>
 <br />
 
-[forgerun](https://github.com/depak7/forgerun). It turns your Mac or Linux box into managed `libkrun` microVM or gVisor sandboxes for Claude Code, Cursor CLI, OpenCode, pi, and Prime Agent — with automatic rolling snapshots, API keys kept on the host behind a TLS secret proxy, and diff-gated pushes as you. Install with:
+[forgerun](https://github.com/depak7/forgerun). It turns your Mac or Linux box into managed `libkrun` microVM or gVisor sandboxes for Claude Code, Codex, Cursor CLI, OpenCode, pi, and Prime Agent — with automatic rolling snapshots, API keys kept on the host behind a TLS secret proxy, and diff-gated pushes as you. Install with:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/depak7/forgerun/main/install.sh | sh
@@ -458,7 +471,7 @@ Use forgerun: each conversation thread gets its own [microsandbox](https://githu
 <summary><b>What is forgerun?</b></summary>
 <br />
 
-forgerun is an open-source (Apache-2.0), self-hosted coding agent runner packaged as a single Go binary with an embedded React web UI. It executes coding agents (`claude-code`, `cursor`, `opencode`, `pi`, `prime`) on your GitHub repositories inside hardware-isolated `libkrun` microVMs or gVisor user-space kernel sandboxes, keeps warm disk snapshots for 2.8-second task starts, and proxies API keys outside the sandbox.
+forgerun is an open-source (Apache-2.0), self-hosted coding agent runner packaged as a single Go binary with an embedded React web UI. It executes coding agents (`claude-code`, `codex`, `cursor`, `opencode`, `pi`, `prime`) on your GitHub repositories inside hardware-isolated `libkrun` microVMs or gVisor user-space kernel sandboxes, keeps warm disk snapshots for 2.8-second task starts, and proxies API keys outside the sandbox.
 
 </details>
 

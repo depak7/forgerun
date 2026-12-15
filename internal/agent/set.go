@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -20,7 +21,9 @@ var (
 )
 
 // Builtin returns every agent forgerun has an adapter for.
-func Builtin() []Agent { return []Agent{&Cursor{}, &ClaudeCode{}, &OpenCode{}, &Pi{}, &Prime{}} }
+func Builtin() []Agent {
+	return []Agent{&Cursor{}, &ClaudeCode{}, &Codex{}, &OpenCode{}, &Pi{}, &Prime{}}
+}
 
 // Credentials gives an agent's credential when a task needs it. The value
 // isn't kept: a key added or changed later is used by the next task.
@@ -36,6 +39,15 @@ type EnvCredentials struct{}
 func (EnvCredentials) Value(_ context.Context, agentID, name string) (string, error) {
 	if v := os.Getenv(name); v != "" {
 		return v, nil
+	}
+	if agentID == "codex" && name == "ChatGPT sign-in" {
+		home, err := os.UserHomeDir()
+		if err == nil {
+			path := filepath.Join(home, ".forgerun", "codex", "auth.json")
+			if _, err := os.Stat(path); err == nil {
+				return path, nil
+			}
+		}
 	}
 	return "", fmt.Errorf("%w for %s: set %s", ErrNoCredential, agentID, name)
 }
@@ -88,6 +100,30 @@ func (s Set) IDs() []string { return slices.Sorted(maps.Keys(s.agents)) }
 func (s Set) Secrets(ctx context.Context, a Agent, modelID string, keyless bool) ([]sandbox.Secret, error) {
 	if p, ok := a.(Providers); ok {
 		return s.providerSecrets(ctx, a, p, modelID, keyless)
+	}
+	if o, ok := a.(CredentialOptions); ok {
+		var missing error
+		for _, name := range o.CredentialOptions() {
+			if s.creds == nil {
+				break
+			}
+			v, err := s.creds.Value(ctx, a.ID(), name)
+			if errors.Is(err, ErrNoCredential) {
+				missing = err
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			return o.SecretsFor(name, v)
+		}
+		if keyless {
+			return nil, nil
+		}
+		if missing != nil {
+			return nil, fmt.Errorf("%w for %s: set %s", ErrNoCredential, a.ID(), CredentialNames(a))
+		}
+		return nil, fmt.Errorf("%w for %s: set %s", ErrNoCredential, a.ID(), CredentialNames(a))
 	}
 	name := a.Credential()
 	if name == "" {
