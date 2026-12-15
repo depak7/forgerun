@@ -86,6 +86,15 @@ describe("ThreadPage", () => {
     expect(await screen.findByRole("button", { name: "[ copied ]" })).toBeTruthy();
   });
 
+  it("says so when the branch name can't be copied", async () => {
+    Object.assign(navigator, { clipboard: undefined }); // plain HTTP: no clipboard API
+    server([task({})]);
+    renderThread();
+    expect(await screen.findByRole("heading", { name: "Add a test" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "[ copy ]" }));
+    expect(await screen.findByRole("button", { name: "[ copy failed ]" })).toBeTruthy();
+  });
+
   it("shows the newest step's output and switches when another step is picked", async () => {
     server([
       task({}),

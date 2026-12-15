@@ -123,7 +123,7 @@ function Header({ steps, latest }: { steps: Task[]; latest: Task }) {
     onSettled: refresh,
   });
   const { data: session } = useSession(threadId);
-  const [copiedBranch, setCopiedBranch] = useState(false);
+  const [copyLabel, setCopyLabel] = useState("[ copy ]");
   const pr = latest.pr;
   const unpushed = steps.filter((s) => s.state === "succeeded" && s.has_diff && !s.pushed).length;
   const idle = !isLive(latest) && !push.isPending;
@@ -188,16 +188,18 @@ function Header({ steps, latest }: { steps: Task[]; latest: Task }) {
                 className={styles.btn}
                 title={pr.branch}
                 onClick={() => {
-                  navigator.clipboard?.writeText(pr.branch).then(
-                    () => {
-                      setCopiedBranch(true);
-                      setTimeout(() => setCopiedBranch(false), 2000);
-                    },
-                    () => {},
+                  // The clipboard API exists only on HTTPS or localhost, so over plain HTTP say so.
+                  const show = (label: string) => {
+                    setCopyLabel(label);
+                    setTimeout(() => setCopyLabel("[ copy ]"), 2000);
+                  };
+                  (navigator.clipboard?.writeText(pr.branch) ?? Promise.reject()).then(
+                    () => show("[ copied ]"),
+                    () => show("[ copy failed ]"),
                   );
                 }}
               >
-                {copiedBranch ? "[ copied ]" : "[ copy ]"}
+                {copyLabel}
               </button>
             </>
           )}
