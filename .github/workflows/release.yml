@@ -1,0 +1,48 @@
+# Pushing a tag such as v0.1.0 publishes a release with a binary for each
+# machine install.sh supports. install.sh downloads these by name.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          # The oldest Ubuntu here: a binary needs the C library it was built with, or newer.
+          - { os: ubuntu-22.04, target: linux-amd64 }
+          - { os: ubuntu-22.04-arm, target: linux-arm64 }
+          - { os: macos-15, target: darwin-arm64 }
+    runs-on: ${{ matrix.os }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - run: make web
+      - run: go test ./...
+      - run: CGO_ENABLED=1 go build -tags webui -trimpath -ldflags="-s -w" -o forgerun ./cmd/forgerun
+      - run: (./forgerun 2>&1 || true) | grep '^usage:'
+      - run: tar -czf forgerun-${{ matrix.target }}.tar.gz forgerun
+      - uses: actions/upload-artifact@v7
+        with:
+          name: forgerun-${{ matrix.target }}
+          path: forgerun-${{ matrix.target }}.tar.gz
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { merge-multiple: true }
+      - run: sha256sum forgerun-*.tar.gz | tee checksums.txt
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes forgerun-*.tar.gz checksums.txt
+        env:
+          GH_TOKEN: ${{ github.token }}

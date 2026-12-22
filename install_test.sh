@@ -1,5 +1,6 @@
 #!/bin/sh
-# Tests for install.sh's uninstall mode (FORGERUN_UNINSTALL=1). Every scenario
+# Tests for install.sh: uninstall mode (FORGERUN_UNINSTALL=1), and choosing
+# between a release's binary and building from source. Every scenario
 # runs in a fresh fake HOME with stub systemctl/launchctl/uname commands on
 # PATH, so nothing real is stopped or deleted and no systemd, Docker or macOS
 # machine is needed. The stubs can be told to fail or answer ambiguously, so
@@ -344,6 +345,108 @@ expect_no_call "disable --now forgerun-worker-extra" "unrelated: forgerun-worker
 expect_file "$H/.config/systemd/user/forgerun.service" "unrelated: forgerun.service kept"
 expect_file "$H/.config/systemd/user/forgerun-worker-extra.service" "unrelated: forgerun-worker-extra.service kept"
 expect_out "no background service found" "unrelated: reports no forgerun service"
+
+# install_scenario NAME adds a local git repo standing in for GitHub (a commit
+# tagged v0.1.0, then a newer one on main) and stubs for the network and the
+# toolchain. curl serves $S/release; go "builds" a binary marked source.
+# It plays a Mac with existing worker settings, so nothing is asked.
+install_scenario() {
+	scenario "$1"
+	REPO=$S/repo
+	git init -q -b main "$REPO"
+	printf 'go 1.26.11\n' >"$REPO/go.mod"
+	repo_git add go.mod
+	repo_git commit -qm one
+	repo_git tag v0.1.0
+	repo_git commit -q --allow-empty -m two
+	: >"$H/.forgerun-worker.env"
+	mkdir -p "$S/release"
+	fake_binary "$S/forgerun" release
+	release_files
+	cat >"$B/curl" <<EOF
+#!/bin/sh
+for a in "\$@"; do last=\$a; done
+case "\$*" in *url_effective*) printf '%s' "\${last%latest}\${LATEST-tag/v0.1.0}"; exit 0 ;; esac
+cp "$S/release/\${last##*/}" "\$3" 2>/dev/null
+EOF
+	fake_binary "$S/built" source
+	cat >"$B/go" <<EOF
+#!/bin/sh
+printf 'go %s\n' "\$*" >>"$CALLS"
+case "\$1" in env) echo go1.26.11 ;; build) cp "$S/built" forgerun ;; esac
+EOF
+	printf '#!/bin/sh\nexit 0\n' >"$B/xcode-select"
+	chmod +x "$B/curl" "$B/go" "$B/xcode-select"
+}
+repo_git() { git -C "$REPO" -c user.name=t -c user.email=t@example.com "$@"; }
+fake_binary() {
+	printf '#!/bin/sh\n# %s\n[ $# -gt 0 ] || { echo "usage:" >&2; exit 2; }\n' "$2" >"$1"
+	chmod +x "$1"
+}
+release_files() {
+	tar -C "$S" -czf "$S/release/forgerun-darwin-arm64.tar.gz" forgerun
+	(cd "$S/release" && sha256sum forgerun-darwin-arm64.tar.gz >checksums.txt)
+}
+run_install() {
+	status=0
+	env -i PATH="$B:/usr/bin:/bin" HOME="$H" STUB_OS=Darwin STUB_ARCH=arm64 FORGERUN_REPO="$REPO" \
+		FORGERUN_ROLE=worker FORGERUN_SERVICE=no "$@" sh ./install.sh >"$O" 2>&1 || status=$?
+}
+expect_binary() { if grep -q "# $1" "$H/forgerun/forgerun" 2>/dev/null; then ok "$2"; else bad "$2" "not the $1 binary"; fi; }
+expect_at() { if [ "$(git -C "$H/forgerun" rev-parse HEAD)" = "$(git -C "$REPO" rev-parse "$1^{commit}")" ]; then ok "$2"; else bad "$2" "not at $1"; fi; }
+
+install_scenario release-fresh
+run_install
+expect_status 0 "release: installs"
+expect_binary release "release: uses the ready-made binary"
+expect_at v0.1.0 "release: source is at the release"
+expect_no_call "go " "release: no toolchain used"
+run_install
+expect_status 0 "release: running it again works"
+expect_at v0.1.0 "release: running it again stays there"
+repo_git commit -q --allow-empty -m three
+repo_git tag v0.2.0
+run_install LATEST=tag/v0.2.0
+expect_status 0 "release: updates"
+expect_at v0.2.0 "release: update moves to the new release"
+run_install FORGERUN_BRANCH=main
+expect_status 0 "release: can switch to a branch"
+expect_binary source "release: a branch is built from source"
+expect_at main "release: a branch is followed"
+
+# A copy already past the release is never moved back.
+install_scenario release-ahead
+git clone -q "$REPO" "$H/forgerun"
+run_install
+expect_status 0 "ahead: installs"
+expect_binary source "ahead: builds from source"
+expect_at main "ahead: stays on the newer commit"
+
+install_scenario release-bad-checksum
+printf '%064d  forgerun-darwin-arm64.tar.gz\n' 0 >"$S/release/checksums.txt"
+run_install
+expect_fail "checksum: a mismatch stops the install"
+expect_out "doesn't match its checksum" "checksum: says why"
+expect_gone "$H/forgerun/forgerun" "checksum: nothing installed"
+
+install_scenario release-no-binary
+rm "$S/release/"*
+run_install
+expect_status 0 "no binary: installs"
+expect_binary source "no binary: builds from source"
+
+install_scenario release-cannot-run
+printf '#!/bin/sh\necho "GLIBC_9.9 not found" >&2\nexit 1\n' >"$S/forgerun"
+release_files
+run_install
+expect_status 0 "cannot run: installs"
+expect_binary source "cannot run: builds from source"
+
+install_scenario release-none
+run_install LATEST=
+expect_status 0 "no release: installs"
+expect_binary source "no release: builds main from source"
+expect_at main "no release: follows main"
 
 printf '%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

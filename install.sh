@@ -1,12 +1,13 @@
 #!/bin/sh
-# forgerun installer. It checks this machine, installs what's missing (git, a C
-# compiler, Go; Node for the web UI), builds forgerun, checks the setup with
-# `forgerun doctor`, and runs it in the background as a worker or as
-# everything on this machine.
+# forgerun installer. It checks this machine, downloads the latest release,
+# checks the setup with `forgerun doctor`, and runs it in the background as a
+# worker or as everything on this machine. Where there's no ready-made binary
+# it builds from source, installing what that needs (a C compiler, Go; Node
+# for the web UI).
 #
 #   curl -fsSL https://raw.githubusercontent.com/depak7/forgerun/main/install.sh | sh
 #
-# Run it again to update: it pulls, rebuilds and restarts, keeping your settings.
+# Run it again to update: it gets the newest release and restarts, keeping your settings.
 #
 # Run it with FORGERUN_UNINSTALL=1 to remove forgerun instead: it stops the
 # background service and asks before deleting your data.
@@ -20,7 +21,8 @@
 #   FORGERUN_SERVICE=yes|no           run it in the background, now and at boot (default yes)
 #   FORGERUN_KEEP_AWAKE=yes|no        on a laptop: keep running with the lid closed (default no)
 #   FORGERUN_SANDBOX=gvisor           on Linux without KVM: gVisor sandboxes (installs Docker + gVisor)
-#   FORGERUN_DIR (~/forgerun), FORGERUN_REPO, FORGERUN_BRANCH (main)
+#   FORGERUN_DIR (~/forgerun), FORGERUN_REPO
+#   FORGERUN_BRANCH=main              build this branch from source, not the latest release
 #   FORGERUN_DOCTOR_FLAGS             extra flags for forgerun doctor, e.g. -quick
 #   FORGERUN_UNINSTALL=1                remove forgerun from this machine
 #   FORGERUN_DELETE_SETTINGS=yes|no     uninstall: delete ~/.forgerun-worker.env (default no)
@@ -31,6 +33,7 @@ set -eu
 
 REPO=${FORGERUN_REPO:-https://github.com/depak7/forgerun.git}
 BRANCH=${FORGERUN_BRANCH:-main}
+RELEASES=${REPO%.git}/releases
 DIR=${FORGERUN_DIR:-$HOME/forgerun}
 WORKER_ENV=$HOME/.forgerun-worker.env
 LID_CONF=/etc/systemd/logind.conf.d/forgerun-lid.conf
@@ -101,7 +104,7 @@ detect() {
 	fi
 }
 
-# packages installs git, curl, tar and a C compiler (Go builds forgerun with cgo).
+# packages installs git and tar. On a Mac, Apple's tools bring a C compiler too.
 packages() {
 	if [ "$GOOS" = darwin ]; then
 		if ! xcode-select -p >/dev/null 2>&1; then
@@ -110,10 +113,7 @@ packages() {
 		fi
 		return
 	fi
-	missing=
-	for t in git tar gcc make; do have "$t" || missing="$missing $t"; done
-	# shellcheck disable=SC2086 # the names are words
-	install_missing $missing
+	install_missing git tar
 }
 
 # install_missing installs the tools named that aren't there yet, and only
@@ -205,15 +205,64 @@ gvisor_setup() {
 	fi
 }
 
-# source fetches forgerun, or updates the copy that's there.
+# latest_release sets TAG to the newest release's tag; empty when there's none
+# or a branch was asked for. The page redirects to it, so no API limits apply.
+latest_release() {
+	TAG=
+	[ -z "${FORGERUN_BRANCH:-}" ] || return 0
+	url=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$RELEASES/latest" 2>/dev/null) || return 0
+	case $url in */releases/tag/*) TAG=${url##*/} ;; esac
+}
+
+# source_code fetches forgerun at the latest release (TAG), or updates the
+# copy that's there. It never moves a copy backwards: the database may already
+# have the newer version's migrations. A copy that's ahead of the release, or
+# has local changes, clears TAG and is built from source.
 source_code() {
-	if [ -d "$DIR/.git" ]; then
-		say "updating $DIR"
-		git -C "$DIR" pull -q --ff-only || die "couldn't update $DIR (local changes?): fix it or move it aside, then run this again"
-	else
+	latest_release
+	if [ ! -d "$DIR/.git" ]; then
 		say "downloading forgerun into $DIR"
-		git clone -q --branch "$BRANCH" "$REPO" "$DIR"
+		git -c advice.detachedHead=false clone -q --branch "${TAG:-$BRANCH}" "$REPO" "$DIR"
+		return
 	fi
+	say "updating $DIR"
+	git -C "$DIR" fetch -q --tags origin || die "couldn't fetch forgerun's updates into $DIR"
+	if [ -n "$TAG" ] && git -C "$DIR" diff --quiet HEAD && git -C "$DIR" merge-base --is-ancestor HEAD "$TAG"; then
+		git -C "$DIR" checkout -q --detach "$TAG"
+		return
+	fi
+	TAG=
+	# A release leaves no branch checked out, and there's nothing to pull into.
+	if [ -n "${FORGERUN_BRANCH:-}" ] || ! git -C "$DIR" symbolic-ref -q HEAD >/dev/null; then
+		git -C "$DIR" checkout -q "$BRANCH" || die "couldn't switch $DIR to $BRANCH (local changes?)"
+	fi
+	git -C "$DIR" pull -q --ff-only || die "couldn't update $DIR (local changes?): fix it or move it aside, then run this again"
+}
+
+# prebuilt installs the release's binary for this machine. It fails when there
+# is none, or it can't run here (an old C library, say).
+prebuilt() {
+	[ -n "$TAG" ] || return 1
+	file=forgerun-$GOOS-$ARCH.tar.gz
+	tmp=$(mktemp -d)
+	say "downloading forgerun $TAG"
+	if curl -fsSL -o "$tmp/$file" "$RELEASES/download/$TAG/$file" &&
+		curl -fsSL -o "$tmp/checksums.txt" "$RELEASES/download/$TAG/checksums.txt"; then
+		sha256="sha256sum"
+		have sha256sum || sha256="shasum -a 256"
+		(cd "$tmp" && grep " $file\$" checksums.txt | $sha256 -c - >/dev/null 2>&1) ||
+			die "$file doesn't match its checksum: not installing it. Run this again"
+		tar -C "$tmp" -xzf "$tmp/$file"
+		# With no arguments it prints its usage: enough to know it runs here.
+		if "$tmp/forgerun" 2>&1 | grep -q '^usage:'; then
+			mv -f "$tmp/forgerun" "$DIR/forgerun"
+			rm -rf "$tmp"
+			return 0
+		fi
+	fi
+	rm -rf "$tmp"
+	note "no ready-made binary runs on this machine: building from source"
+	return 1
 }
 
 # go_tool makes sure Go is there. Go 1.21 or later is enough: it fetches the
@@ -256,6 +305,10 @@ add_to_path() {
 }
 
 build() {
+	if prebuilt; then return; fi
+	[ "$GOOS" = darwin ] || install_missing gcc make # Go builds forgerun with cgo
+	go_tool
+	if [ "$ROLE" = serve ]; then node_tool; fi
 	say "building forgerun"
 	if [ "$ROLE" = serve ]; then
 		(cd "$DIR" && make build >/dev/null)
@@ -687,8 +740,6 @@ main() {
 	kvm_access
 	gvisor_setup
 	source_code
-	go_tool
-	if [ "$ROLE" = serve ]; then node_tool; fi
 	build
 	if [ "$ROLE" = worker ]; then configure_worker; else configure_serve; fi
 	if [ "${CODEX_LOGIN:-}" = yes ]; then

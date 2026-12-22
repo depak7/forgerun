@@ -39,10 +39,18 @@ curl -fsSL https://raw.githubusercontent.com/depak7/forgerun/main/install.sh | s
 ![Installing a worker on an EC2 VM without KVM: the installer sets up gVisor, builds forgerun, checks it with forgerun doctor and runs it under systemd](docs/quick-start.gif)
 
 It asks what the machine is for (a **worker** for an orchestrator elsewhere, or
-**everything** on this machine) and for any keys, then does the rest by itself: installs
-what's missing (git, a C compiler, Go; Node for the web UI), builds forgerun into
-`~/forgerun`, checks the setup with `forgerun doctor`, and runs it in the background
-(systemd on Linux, launchd on macOS), now and at every boot. Run it again to update.
+**everything** on this machine, which also needs Docker running, for Postgres) and for any
+keys, then does the rest by itself: downloads the
+[latest release](https://github.com/depak7/forgerun/releases/latest) into `~/forgerun`
+and verifies its checksum, checks the setup with `forgerun doctor`, and runs it in the
+background (systemd on Linux, launchd on macOS), now and at every boot. Run it again to
+update. To build `main` from source instead, set `FORGERUN_BRANCH=main`.
+
+Rather have your coding agent do it? Give it this:
+
+```
+Read https://dsevenlabs.com/forgerun/install.md and install Forgerun on this machine.
+```
 
 `forgerun doctor` checks a machine's setup any time and says how to fix what's wrong:
 virtualization (KVM, `kvm` group, a VM without nested virtualization) or Docker with gVisor,
@@ -389,6 +397,7 @@ make dev-web                                     # UI with live reload on :5173
 ```
 cmd/forgerun/       serve (everything), server (orchestrator only), worker, doctor, run (one task, no database)
 install.sh          the one-step installer (worker or everything on one machine)
+.github/workflows/  release.yml: pushing a tag like v0.1.0 builds and publishes the binaries
 internal/doctor/    forgerun doctor's checks
 internal/agent/     agent adapters: Claude Code, Codex, Cursor, OpenCode, pi, Prime; provider keys
 internal/models/    agents' models: families, efforts, resolving a choice to a model
