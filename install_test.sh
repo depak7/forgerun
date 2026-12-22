@@ -357,7 +357,7 @@ install_scenario() {
 	printf 'go 1.26.11\n' >"$REPO/go.mod"
 	repo_git add go.mod
 	repo_git commit -qm one
-	repo_git tag v0.1.0
+	repo_git tag -a v0.1.0 -m v0.1.0
 	repo_git commit -q --allow-empty -m two
 	: >"$H/.forgerun-worker.env"
 	mkdir -p "$S/release"
@@ -401,6 +401,7 @@ expect_status 0 "release: installs"
 expect_binary release "release: uses the ready-made binary"
 expect_at v0.1.0 "release: source is at the release"
 expect_no_call "go " "release: no toolchain used"
+if grep -qi warning "$O"; then bad "release: no warnings" "$(grep -i warning "$O")"; else ok "release: no warnings"; fi
 run_install
 expect_status 0 "release: running it again works"
 expect_at v0.1.0 "release: running it again stays there"

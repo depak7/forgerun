@@ -222,7 +222,9 @@ source_code() {
 	latest_release
 	if [ ! -d "$DIR/.git" ]; then
 		say "downloading forgerun into $DIR"
-		git -c advice.detachedHead=false clone -q --branch "${TAG:-$BRANCH}" "$REPO" "$DIR"
+		git clone -q --branch "$BRANCH" "$REPO" "$DIR"
+		# Not clone --branch "$TAG": git warns that an annotated tag isn't a commit.
+		[ -z "$TAG" ] || git -C "$DIR" checkout -q --detach "$TAG"
 		return
 	fi
 	say "updating $DIR"
