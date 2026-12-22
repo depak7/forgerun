@@ -1,14 +1,17 @@
 # Pushing a tag such as v0.1.0 publishes a release with a binary for each
-# machine install.sh supports. install.sh downloads these by name.
+# machine install.sh supports. install.sh downloads these by name. Pushes to
+# main build and test the same way, without publishing.
 name: release
 on:
   push:
+    branches: [main]
     tags: ["v*"]
 permissions:
   contents: read
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         include:
           # The oldest Ubuntu here: a binary needs the C library it was built with, or newer.
@@ -25,7 +28,13 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 22 }
       - run: make web
-      - run: go test ./...
+      # Failures also become annotations, readable without signing in.
+      - shell: bash
+        run: |
+          go test ./... 2>&1 | tee test.log || {
+            grep -vE '^ok|no test files' test.log | tail -n 40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}' | sed 's/^/::error::/'
+            exit 1
+          }
       - run: CGO_ENABLED=1 go build -tags webui -trimpath -ldflags="-s -w" -o forgerun ./cmd/forgerun
       - run: (./forgerun 2>&1 || true) | grep '^usage:'
       - run: tar -czf forgerun-${{ matrix.target }}.tar.gz forgerun
@@ -36,6 +45,7 @@ jobs:
           if-no-files-found: error
   publish:
     needs: build
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
