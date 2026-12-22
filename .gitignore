@@ -14,3 +14,6 @@ out/
 # web UI: dependencies and the build that gets embedded (make build)
 web/node_modules/
 internal/webui/dist/
+
+# Private working notes
+/HANDOFF.md
