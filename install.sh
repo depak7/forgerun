@@ -396,7 +396,7 @@ configure_serve() {
 	fi
 	if have docker && docker info >/dev/null 2>&1; then
 		say "starting Postgres (docker compose)"
-		(cd "$DIR" && docker compose up -d >/dev/null)
+		(cd "$DIR" && docker compose up -d --wait >/dev/null)
 	else
 		warn "Docker isn't running: forgerun keeps its data in Postgres. Install or start Docker, then: cd $DIR && docker compose up -d"
 	fi
