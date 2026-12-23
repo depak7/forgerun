@@ -57,15 +57,8 @@ func (o *OpenCode) StatePaths() []string {
 func (o *OpenCode) ActivityPaths() []string { return nil }
 
 func (o *OpenCode) Run(ctx context.Context, sb sandbox.Sandbox, req Request, logs io.Writer) error {
-	runCtx, stop := context.WithCancel(ctx)
-	defer stop()
-	ev := &opencodeEvents{logs: logs, stop: func(string) { stop() }}
-	err := sb.Stream(runCtx, opencodeCmd(req.Dir, opencodeArgs(req)), ev)
-	ev.flush()
-	if ev.err != "" && ctx.Err() == nil {
-		// Stopped by us, not by the caller: the reason is the error.
-		err = nil
-	}
+	ev := &opencodeEvents{logs: logs}
+	err := streamOpencode(ctx, sb, req, ev)
 	if req.Reply != nil {
 		io.WriteString(req.Reply, ev.reply())
 	}
@@ -78,6 +71,21 @@ func (o *OpenCode) Run(ctx context.Context, sb sandbox.Sandbox, req Request, log
 		}
 	}
 	return ev.result(err)
+}
+
+// streamOpencode runs the CLI into ev, and stops it when it keeps retrying
+// a model call that won't succeed (ev.err says why).
+func streamOpencode(ctx context.Context, sb sandbox.Sandbox, req Request, ev *opencodeEvents) error {
+	runCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	ev.stop = func(string) { stop() }
+	err := sb.Stream(runCtx, opencodeCmd(req.Dir, opencodeArgs(req)), ev)
+	ev.flush()
+	if ev.err != "" && ctx.Err() == nil {
+		// Stopped by us, not by the caller: the reason is the error.
+		return nil
+	}
+	return err
 }
 
 // lastLoggedError is the last model-call error in OpenCode's log, or "".
@@ -98,10 +106,8 @@ func lastLoggedError(sb sandbox.Sandbox) string {
 // Continue sends prompt to the latest session in dir with the read-only
 // plan agent, and returns the reply.
 func (o *OpenCode) Continue(ctx context.Context, sb sandbox.Sandbox, dir, prompt string) (string, error) {
-	out, err := sb.Run(ctx, opencodeCmd(dir, opencodeArgs(Request{Prompt: prompt, Continue: true, ReadOnly: true})))
 	ev := &opencodeEvents{logs: io.Discard}
-	ev.Write([]byte(out))
-	ev.flush()
+	err := streamOpencode(ctx, sb, Request{Dir: dir, Prompt: prompt, Continue: true, ReadOnly: true}, ev)
 	if err := ev.result(err); err != nil {
 		return "", err
 	}

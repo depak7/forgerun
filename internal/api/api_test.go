@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/depak7/forgerun/internal/agent"
@@ -1050,4 +1051,39 @@ func TestThreadOnABranch(t *testing.T) {
 	if len(got) != 1 || got[0].PRBase != "dev" || got[0].BaseCommit != "base0" {
 		t.Errorf("published %+v", got)
 	}
+}
+
+// stuckSessions never gets a summary; publishAfter fails like a real push
+// does when its time is already up.
+type stuckSessions struct{ fakeSessions }
+
+func (stuckSessions) Summarize(ctx context.Context, _ string) (string, error) {
+	<-ctx.Done()
+	return "", ctx.Err()
+}
+
+type publishAfter struct{ fakePRs }
+
+func (p publishAfter) Publish(ctx context.Context, req task.PublishRequest) (task.Published, error) {
+	if err := ctx.Err(); err != nil {
+		return task.Published{}, err
+	}
+	return p.fakePRs.Publish(ctx, req)
+}
+
+// An agent that never answers with a summary doesn't stop the push.
+func TestPushWithoutSummaryWhenItHangs(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var got []task.PublishRequest
+		h, s, _ := setup(t, func(c *Config) {
+			c.PRs, c.Sessions = publishAfter{fakePRs{open: true, got: &got}}, stuckSessions{}
+		})
+		first := decodeTask(t, mustData(t, do(h, "POST", "/api/tasks", `{"repo":"https://github.com/o/r","prompt":"p"}`), http.StatusCreated))
+		s.Claim(t.Context())
+		s.Finish(t.Context(), first.ID, store.Outcome{State: task.Succeeded, BaseCommit: "base0", Diff: "+a\n"})
+		mustData(t, do(h, "POST", "/api/threads/"+first.ID+"/push", `{"pr":true}`), http.StatusOK)
+		if len(got) != 1 || got[0].Summary != "" || !got[0].OpenPR {
+			t.Errorf("published %+v", got)
+		}
+	})
 }

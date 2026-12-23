@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -154,6 +155,24 @@ func TestLastLoggedError(t *testing.T) {
 // A logged line as OpenCode prints it with --print-logs --log-level ERROR.
 func errLine(why string) string {
 	return `timestamp=2026-10-24T18:23:21.878Z level=ERROR run=961b9ee2 message="stream error" providerID=opencode modelID=big-pickle error.error="` + why + `"` + "\n"
+}
+
+// refusedSandbox streams a refused model call, then hangs as OpenCode does
+// while it retries.
+type refusedSandbox struct{ sandbox.Sandbox }
+
+func (refusedSandbox) Stream(ctx context.Context, _ sandbox.Cmd, w io.Writer) error {
+	io.WriteString(w, errLine("AI_APICallError: Free usage limit reached"))
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// A summary whose model call is refused ends with the reason, not a hang.
+func TestOpenCodeContinueStopsWhenRefused(t *testing.T) {
+	_, err := (&OpenCode{}).Continue(t.Context(), refusedSandbox{}, "/work/repo", "summarize")
+	if err == nil || !strings.Contains(err.Error(), "Free usage limit reached") {
+		t.Errorf("err = %v", err)
+	}
 }
 
 // A failure retrying can't fix stops OpenCode at once, with the reason.

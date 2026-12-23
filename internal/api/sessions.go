@@ -11,8 +11,13 @@ import (
 	"github.com/depak7/forgerun/internal/task"
 )
 
-// pushTimeout bounds pushing a thread, summary included.
-const pushTimeout = 4 * time.Minute
+const (
+	// summaryTimeout bounds waiting for the agent's summary: a push goes
+	// ahead without one.
+	summaryTimeout = time.Minute
+	// pushTimeout bounds pushing a thread, once the summary is in.
+	pushTimeout = 4 * time.Minute
+)
 
 // sessionJSON is a thread's session: whether its VM is open.
 type sessionJSON struct {
@@ -143,17 +148,21 @@ func (s *Server) pushThread(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// The push goes on even if the client goes away: it's the user's work.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), pushTimeout)
-	defer cancel()
+	ctx := context.WithoutCancel(r.Context())
 	wantPR := req.PR || pr.Number > 0
 	var summary string
 	if wantPR && s.sessions != nil {
 		// The agent's own summary of the conversation becomes the description.
+		sctx, cancel := context.WithTimeout(ctx, summaryTimeout)
 		var err error
-		if summary, err = s.sessions.Summarize(ctx, id); err != nil && !errors.Is(err, task.ErrNoSession) {
+		summary, err = s.sessions.Summarize(sctx, id)
+		cancel()
+		if err != nil && !errors.Is(err, task.ErrNoSession) {
 			s.log.Warn("no summary for the pull request", "thread", id, "err", err)
 		}
 	}
+	ctx, cancel := context.WithTimeout(ctx, pushTimeout)
+	defer cancel()
 	pub, err := s.prs.Publish(ctx, task.PublishRequest{
 		ThreadID: id, Repo: thread[0].Repo, BaseCommit: base, Patches: patches, PRBase: prBase,
 		Summary: summary, Requests: requests, OpenPR: req.PR, Branch: pr.Branch, PRNumber: pr.Number,
